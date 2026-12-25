@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import re
 from pathlib import Path
 from typing import Literal
 
@@ -8,31 +9,38 @@ import httpx
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
-from .catalog import CATALOG, PLACES
+from .catalog import IMPORTED, PLACES, all_homes
 from .live_routes import YANDEX_KEY
 from .places import suggest
 from .property_notes import notes_for
 from .routing import DATA
 from .search import DISTRICTS, Search, find_homes
+from .sources import SourceBlocked, clear_import, import_listings, sources_status
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL = os.getenv("RENTAL_MODEL", "qwen2.5:1.5b")
 OLLAMA = os.getenv("RENTAL_OLLAMA_URL", "http://127.0.0.1:11435")
 model_lock = asyncio.Lock()
-summaries = {}
+SUMMARY_CACHE_LIMIT = 64
+summaries: dict = {}
 app = FastAPI(title="Ближе")
 
 
 @app.get("/api/config")
 def config():
-    return {"places": PLACES, "districts": DISTRICTS, "model": MODEL, "traffic_configured": bool(YANDEX_KEY)}
+    return {"places": PLACES, "districts": DISTRICTS, "model": MODEL, "traffic_configured": bool(YANDEX_KEY), "sources": sources_status()}
 
 
 @app.get("/api/places")
 def places(q: str = Query(max_length=80, default="")):
     return suggest(q)
 
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "homes": len(all_homes()), "imported": len(IMPORTED), "model": MODEL}
 
 
 @app.get("/api/map")
@@ -51,11 +59,41 @@ def search(query: Search):
 
 @app.get("/api/homes/{home_id}")
 def details(home_id: str):
-    home = CATALOG.get(home_id)
+    home = all_homes().get(home_id)
     if home is None:
         raise HTTPException(404, "Такой квартиры нет")
     return {"sections": notes_for(home)}
 
+
+class ImportRequest(BaseModel):
+    source: Literal["cian", "avito"]
+    url: str | None = Field(default=None, max_length=500)
+    html: str | None = Field(default=None, max_length=2_000_000)
+
+
+@app.get("/api/sources")
+def sources():
+    return sources_status()
+
+
+@app.post("/api/import")
+async def import_endpoint(request: ImportRequest):
+    try:
+        result = await asyncio.to_thread(import_listings, request.source, request.html, request.url)
+    except SourceBlocked as error:
+        raise HTTPException(422, str(error)) from error
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    except httpx.HTTPError as error:
+        raise HTTPException(502, "Площадка не ответила. Попробуйте вставить HTML сохранённой страницы") from error
+    if not result["imported"]:
+        raise HTTPException(422, "На странице не найдено объявлений с ценой и адресом в Воронеже")
+    return result
+
+
+@app.delete("/api/import")
+def clear_import_endpoint():
+    return clear_import()
 
 
 SUMMARY_SCHEMA = {
@@ -72,27 +110,41 @@ SUMMARY_SCHEMA = {
 }
 
 
+def normalize(text):
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def verified_quotes(payload, reviews):
     result = {"pros": [], "cons": []}
     seen = set()
+    normalized_reviews = [normalize(review) for review in reviews]
     for key in result:
         for item in payload.get(key, [])[:3]:
-            source, quote = item["source"], item["quote"].strip()
-            if 1 <= source <= len(reviews) and len(quote) >= 8 and quote in reviews[source - 1] and source not in seen:
+            source, quote = item["source"], normalize(item["quote"])
+            if 1 <= source <= len(reviews) and len(quote) >= 8 and quote in normalized_reviews[source - 1] and source not in seen:
                 result[key].append({"source": source, "quote": quote})
                 seen.add(source)
     return result
 
 
+def remember_summary(key, value):
+    if len(summaries) >= SUMMARY_CACHE_LIMIT:
+        summaries.pop(next(iter(summaries)))
+    summaries[key] = value
+
+
 @app.post("/api/homes/{home_id}/summary")
 async def summary(home_id: str, scope: Literal["flat", "building", "district"] = "building"):
-    if home_id not in CATALOG:
+    home = all_homes().get(home_id)
+    if home is None:
         raise HTTPException(404, "Такой квартиры нет")
     key = (home_id, scope)
     async with model_lock:
         if key in summaries:
             return summaries[key]
-        reviews = notes_for(CATALOG[home_id])[scope]["reviews"]
+        reviews = notes_for(home)[scope]["reviews"]
+        if not reviews:
+            raise HTTPException(422, "Для этого раздела отзывов пока нет")
         text = "\n".join(f"{index}. {review}" for index, review in enumerate(reviews, 1))
         try:
             async with httpx.AsyncClient(timeout=55, trust_env=False) as client:
@@ -116,7 +168,7 @@ async def summary(home_id: str, scope: Literal["flat", "building", "district"] =
             raise HTTPException(503, "Локальная модель недоступна. Исходные отзывы можно прочитать ниже") from error
         except (ValueError, KeyError, TypeError, AttributeError) as error:
             raise HTTPException(502, "Модель не вернула проверяемые цитаты. Исходные отзывы доступны ниже") from error
-        summaries[key] = {**result, "model": MODEL}
+        remember_summary(key, {**result, "model": MODEL})
         return summaries[key]
 
 

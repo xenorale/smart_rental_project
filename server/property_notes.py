@@ -48,13 +48,19 @@ def nearby(lat, lon):
 
 
 def notes_for(home):
-    flat_reviews = FLAT_REVIEWS[home["photo_number"] % len(FLAT_REVIEWS)]
+    photo_number = home.get("photo_number")
+    flat_reviews = FLAT_REVIEWS[photo_number % len(FLAT_REVIEWS)] if photo_number is not None else FLAT_REVIEWS[0]
+    commission = home.get("commission")
+    district = home.get("district")
+    district_facts = [{"label": "Район", "value": district or "Не определён"}]
+    if home["lat"] is not None:
+        district_facts += nearby(home["lat"], home["lon"])
     return {
         "flat": {
             "facts": [
-                {"label": "Площадь", "value": f'{home["area"]} м²'},
+                {"label": "Площадь", "value": f'{home["area"]} м²' if home["area"] is not None else "Не указана"},
                 {"label": "Аренда в месяц", "value": f'{home["price"]:,} ₽'.replace(",", " ")},
-                {"label": "Комиссия", "value": f'{home["commission"]}%' if home["commission"] else "Нет"},
+                {"label": "Комиссия", "value": f'{commission}%' if commission else ("Нет данных" if commission is None else "Нет")},
             ],
             "reviews": flat_reviews,
         },
@@ -62,12 +68,12 @@ def notes_for(home):
             "facts": [
                 {"label": "Адрес", "value": home["address"]},
                 {"label": "Этаж квартиры", "value": home["floor"]},
-                {"label": "Этажей в доме", "value": str(home["floors"])},
+                {"label": "Этажей в доме", "value": str(home["floors"]) if home["floors"] else "Не указано"},
             ],
             "reviews": reviews_for(home["id"]),
         },
         "district": {
-            "facts": [{"label": "Район", "value": home["district"]}, *nearby(home["lat"], home["lon"])],
-            "reviews": DISTRICT_REVIEWS.get(home["district"], []),
+            "facts": district_facts,
+            "reviews": DISTRICT_REVIEWS.get(district, []),
         },
     }

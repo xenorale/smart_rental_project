@@ -46,7 +46,7 @@ def demo_offers():
             "id": home_id, "address": address, "district": district, "lat": lat, "lon": lon,
             "price": price, "rooms": rooms, "area": area, "floor": floor,
             "floor_number": floor_number, "floors": total_floors, "commission": commission,
-            "photo": f"/photos/{photo}.jpg", "photo_number": photo,
+            "photo": f"/photos/{photo}.jpg", "photo_number": photo, "source": "demo",
         }
         yield home, "Демо-объявление A"
         if home_id in {"kolts", "revol", "sred"}:
@@ -66,6 +66,15 @@ def group_offers(offers):
 
 CATALOG = group_offers(demo_offers())
 
+# Объявления, импортированные с Cian/Avito (см. server/sources.py)
+IMPORTED: dict = {}
+
+
+def all_homes():
+    """Демо-каталог плюс импортированные объявления."""
+    return {**CATALOG, **IMPORTED}
+
+
 REVIEWS = [
     ["До остановки и продуктового магазина пять минут пешком.", "Окна выходят во двор, вечером тихо.", "После семи вечера во дворе сложно найти место для машины."],
     ["Во дворе есть детская площадка, дорожки ухоженные.", "До набережной легко дойти пешком.", "Утром при открытых окнах слышен шум с улицы."],
@@ -74,4 +83,8 @@ REVIEWS = [
 
 
 def reviews_for(home_id):
-    return REVIEWS[list(CATALOG).index(home_id) % len(REVIEWS)]
+    if home_id in CATALOG:
+        index = list(CATALOG).index(home_id)
+    else:
+        index = sum(ord(character) for character in home_id)
+    return REVIEWS[index % len(REVIEWS)]
