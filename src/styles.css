@@ -18,6 +18,7 @@
   --accent-deep: #5d7314;
   --ok-bg: #eef4dd;
   --ok-ink: #43561a;
+  --tint: #f3f6e6;
   --warn-bg: #f7ece6;
   --warn-ink: #7c4028;
   --r-ctrl: 10px;
@@ -165,6 +166,9 @@ a { color: inherit; }
 }
 .reset-filters:hover, .example-button:hover { background: var(--surface-2); color: var(--ink); }
 
+/* Компактная строка условий: видна только на мобильных, когда панель свёрнута */
+.filter-summary { display: none; }
+
 /* ===== Строка «время в пути» ===== */
 .route-row { display: flex; align-items: center; gap: 12px; margin-top: 7px; }
 .route-label { display: grid; gap: 1px; flex-shrink: 0; }
@@ -212,7 +216,8 @@ a { color: inherit; }
   gap: 14px; align-items: start;
 }
 .view-toggle { display: none; }
-.map-panel, .results { height: var(--panel-height); border: 1px solid var(--line); border-radius: var(--r-panel); overflow: hidden; }
+.map-panel { height: var(--panel-height); border: 1px solid var(--line); border-radius: var(--r-panel); overflow: hidden; }
+.results { height: var(--panel-height); border-radius: var(--r-panel); overflow: hidden; }
 
 /* ===== Результаты ===== */
 .results { background: var(--surface); display: flex; flex-direction: column; }
@@ -227,19 +232,20 @@ a { color: inherit; }
 .sort { position: relative; display: flex; align-items: center; flex: 0 0 auto; padding: 7px 9px; gap: 5px; border: 1px solid var(--line-2); border-radius: var(--r-ctrl); }
 .sort select { appearance: none; width: 88px; border: 0; background: transparent; font-size: 12px; font-weight: 620; cursor: pointer; }
 .sort svg:last-child { position: absolute; right: 7px; pointer-events: none; color: var(--muted); }
-.listing-list { padding: 10px 12px 12px; overflow-y: auto; scrollbar-color: var(--line-2) transparent; scrollbar-width: thin; display: grid; gap: 8px; align-content: start; }
+.listing-list { padding: 0; overflow-y: auto; scrollbar-color: var(--line-2) transparent; scrollbar-width: thin; display: grid; gap: 0; align-content: start; }
 .listing-list.updating { opacity: .55; pointer-events: none; }
 
 /* ===== Карточка квартиры ===== */
 .listing-card {
-  position: relative; min-width: 0; background: var(--surface);
-  border: 1px solid var(--line); border-radius: var(--r-card);
-  transition: border-color .15s ease, box-shadow .15s ease;
+  position: relative; min-width: 0; background: transparent;
+  border-bottom: 1px solid var(--line);
+  transition: background .15s ease, box-shadow .15s ease;
 }
-.listing-card:hover, .listing-card.hovered { border-color: #c3d38e; box-shadow: var(--shadow-2); }
+.listing-list > .listing-card:last-child { border-bottom: 0; }
+.listing-card:hover, .listing-card.hovered { background: var(--tint); box-shadow: inset 3px 0 0 var(--accent); }
 .listing-main {
   display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 12px; align-items: stretch;
-  width: 100%; padding: 8px; text-align: left; background: transparent; border-radius: inherit;
+  width: 100%; padding: 10px 12px; text-align: left; background: transparent;
 }
 .listing-main:focus-visible { outline-offset: -2px; }
 .listing-photo { position: relative; display: block; border-radius: 9px; overflow: hidden; background: var(--surface-2); }
@@ -250,7 +256,11 @@ a { color: inherit; }
 .listing-price span { font-size: 12px; font-weight: 520; letter-spacing: 0; color: var(--muted); }
 .listing-meta { font-size: 14px; font-weight: 620; }
 .listing-meta b { font-weight: 620; }
-.listing-address { font-size: 14px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.listing-address {
+  font-size: 14px; color: var(--ink); line-height: 1.32;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden; overflow-wrap: break-word;
+}
 .listing-sub { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .listing-extra { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
 .times { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
@@ -269,14 +279,14 @@ a { color: inherit; }
 .source-badge.badge-avito { color: #96403c; }
 .icon-button { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 50%; background: transparent; color: var(--muted); }
 .icon-button:hover { background: var(--surface-2); color: var(--ink); }
-.listing-card > .favorite { position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; }
+.listing-card > .favorite { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; }
 .favorite.saved { color: #aa503e; }
 .favorite.saved svg { fill: #aa503e; }
 .empty { display: grid; justify-items: center; gap: 9px; padding: 42px 18px; text-align: center; }
 .empty > svg { color: var(--accent-deep); }
 .empty h3 { font-size: 16px; font-weight: 680; }
 .empty p { max-width: 280px; font-size: 13px; color: var(--muted); line-height: 1.5; }
-.loading-bars { display: grid; gap: 10px; }
+.loading-bars { display: grid; gap: 10px; padding: 12px; }
 .loading-bars i {
   display: block; border-radius: var(--r-card); min-height: 125px;
   background: linear-gradient(100deg, var(--surface-2) 40%, #eef0e7 50%, var(--surface-2) 60%);
@@ -284,8 +294,8 @@ a { color: inherit; }
 }
 @keyframes shimmer { to { background-position: -200% 0; } }
 /* ===== Карта ===== */
-.map-panel { position: relative; isolation: isolate; background: #e9ede3; }
-.map-canvas { width: 100%; height: 100%; background: #e9ede3; font-family: inherit; }
+.map-panel { position: relative; isolation: isolate; background: #e4e9db; }
+.map-canvas { width: 100%; height: 100%; background: #e4e9db; font-family: inherit; }
 .map-status, .map-legend {
   position: absolute; z-index: 500; display: flex; align-items: center;
   background: var(--surface); border-radius: var(--r-ctrl); box-shadow: var(--shadow-1);
@@ -302,7 +312,7 @@ a { color: inherit; }
 .map-tools button:hover { background: var(--surface-2); }
 .map-tools .zoom, .map-tools > button { border: 1px solid var(--line); border-radius: var(--r-ctrl); overflow: hidden; box-shadow: var(--shadow-1); }
 .zoom button + button { border-top: 1px solid var(--line); }
-.map-label span { display: block; text-align: center; width: max-content; transform: translate(-50%, -50%); white-space: pre; color: #6c7568; font-size: 10px; font-weight: 640; text-shadow: 0 1px #f9faf5; }
+.map-label span { display: block; text-align: center; width: max-content; transform: translate(-50%, -50%); white-space: pre; color: #59614f; font-size: 10px; font-weight: 680; text-shadow: 0 1px 2px rgba(255,255,255,.95), 0 0 6px rgba(255,255,255,.8); }
 .map-label.water-label span { color: #667895; font-style: italic; font-weight: 500; }
 .map-destination span {
   display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
@@ -310,7 +320,8 @@ a { color: inherit; }
   font-size: 12px; font-weight: 750; color: #fff; font-variant-numeric: tabular-nums;
 }
 .map-price span {
-  display: block; width: max-content; transform: translateX(-50%); padding: 4px 8px;
+  display: block; width: max-content; transform: translate(var(--dx, 0px), var(--dy, 0px)) translateX(-50%);
+  padding: 4px 8px;
   border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface); color: var(--ink);
   font-size: 11px; line-height: 15px; font-weight: 760; box-shadow: var(--shadow-1);
   white-space: nowrap; font-variant-numeric: tabular-nums; transition: background .12s ease, border-color .12s ease;
@@ -468,6 +479,24 @@ a { color: inherit; }
   .intro h1 { font-size: 26px; }
   .demo-note p { width: min(250px, calc(100vw - 24px)); }
   .search-panel { padding: 10px; }
+  .filter-summary { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .property-search.panel-open .filter-summary { margin-bottom: 10px; }
+  .property-search:not(.panel-open) .property-row,
+  .property-search:not(.panel-open) .route-row { display: none; }
+  .summary-toggle {
+    display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; min-height: 42px;
+    padding: 8px 11px; border: 1px solid var(--line-2); border-radius: var(--r-ctrl);
+    background: var(--surface); font-size: 13px; font-weight: 650; white-space: nowrap;
+  }
+  .summary-toggle b { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); font-size: 10px; font-weight: 700; }
+  .summary-chevron { color: var(--muted); transition: transform .15s ease; }
+  .summary-chevron.open { transform: rotate(180deg); }
+  .summary-chips { display: flex; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 3px 0; }
+  .summary-chips::-webkit-scrollbar { display: none; }
+  .summary-chip {
+    flex: 0 0 auto; padding: 5px 9px; border-radius: 999px; background: var(--surface-2);
+    color: var(--muted); font-size: 11px; font-weight: 620; white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
   .property-row { gap: 9px; }
   .property-row .select-field, .property-row .range-input input, .property-row .room-options, .more-filters { min-height: 44px; }
   .room-options { gap: 3px; }
@@ -501,8 +530,8 @@ a { color: inherit; }
   .map-tools { right: 8px; top: 8px; }
   .map-legend { font-size: 10px; gap: 4px 8px; padding: 6px 8px; max-width: calc(100% - 96px); }
   .map-area-button { left: 8px; top: 46px; transform: none; padding: 7px 9px; font-size: 11px; }
-  .listing-list { padding: 8px; }
-  .listing-main { grid-template-columns: 132px minmax(0, 1fr); gap: 10px; padding: 7px; }
+  .listing-list { padding: 0; }
+  .listing-main { grid-template-columns: 132px minmax(0, 1fr); gap: 10px; padding: 9px 10px; }
   .listing-photo img { height: 104px; }
   .listing-info { padding-right: 38px; }
   .listing-price { font-size: 20px; }

@@ -9,13 +9,13 @@ const bounds = [[51.611, 39.116], [51.737, 39.300]];
 const pointColors = ['#5652a4', '#96533f', '#356c68'];
 const zoneColors = ['#7568bc', '#ab705e', '#478881'];
 const styles = {
-  water: { color: '#d0d9e8', fillColor: '#dce5ed', fillOpacity: 1, weight: .8 },
-  park: { color: '#e0e8d9', fillColor: '#e4ebdd', fillOpacity: 1, weight: .6 },
-  rail: { color: '#c2c7bd', weight: 1.35, dashArray: '4 4' },
-  path: { color: '#d3d8cd', weight: .75, opacity: .72 },
-  street: { color: '#fffefa', weight: 1.7 },
-  main: { color: '#fffefa', weight: 2.9 },
-  arterial: { color: '#fffdf2', weight: 4.1 },
+  water: { color: '#c3d2e4', fillColor: '#d3deeb', fillOpacity: 1, weight: .8 },
+  park: { color: '#d5e2c8', fillColor: '#dde8d2', fillOpacity: 1, weight: .6 },
+  rail: { color: '#b4bbac', weight: 1.35, dashArray: '4 4' },
+  path: { color: '#cdd4c6', weight: .75, opacity: .72 },
+  street: { color: '#ffffff', weight: 1.9 },
+  main: { color: '#fffef9', weight: 3.2 },
+  arterial: { color: '#fffdf0', weight: 4.6 },
 };
 const roadOrder = ['park', 'water', 'path', 'street', 'rail', 'main', 'arterial'];
 const labels = [
@@ -44,6 +44,30 @@ export default function RentalMap({ points, result, homes, active, hovered, onOp
   const [zoom, setZoom] = useState(null);
   clicks.current = { picking, onPick };
 
+  // Подписи цен не обрезаются у краёв карты: смещаем их через --dx/--dy
+  function clampLabels() {
+    const map = mapRef.current?.map;
+    if (!map) return;
+    const size = map.getSize();
+    for (const marker of hoverRefs.current.values()) {
+      const span = marker.getElement()?.querySelector('span');
+      if (!span) continue;
+      const point = map.latLngToContainerPoint(marker.getLatLng());
+      const width = span.offsetWidth;
+      const height = span.offsetHeight;
+      const pad = 6;
+      let dx = 0;
+      let dy = 0;
+      if (point.x - width / 2 < pad) dx = pad - (point.x - width / 2);
+      else if (point.x + width / 2 > size.x - pad) dx = size.x - pad - (point.x + width / 2);
+      const top = point.y - 13;
+      if (top < 46) dy = 46 - top;
+      else if (top + height > size.y - 42) dy = size.y - 42 - (top + height);
+      span.style.setProperty('--dx', dx ? Math.round(dx) + 'px' : '');
+      span.style.setProperty('--dy', dy ? Math.round(dy) + 'px' : '');
+    }
+  }
+
   useEffect(() => {
     const map = L.map(element.current, {
       zoomControl: false, attributionControl: false, preferCanvas: true,
@@ -71,8 +95,9 @@ export default function RentalMap({ points, result, homes, active, hovered, onOp
         clicks.current.onPick(lat, lng);
       }
     });
-    const resize = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+    const resize = new ResizeObserver(() => { map.invalidateSize({ pan: false }); requestAnimationFrame(clampLabels); });
     resize.observe(element.current);
+    map.on('move', clampLabels);
     return () => { controller.abort(); resize.disconnect(); map.remove(); };
   }, []);
 
@@ -130,6 +155,7 @@ export default function RentalMap({ points, result, homes, active, hovered, onOp
       hoverRefs.current.set(home.id, marker);
       marker.addTo(markers);
     }
+    requestAnimationFrame(clampLabels);
   }, [points, homes, active, onOpen, onHover, picking, zoom]);
 
   // Подсветка метки при наведении на карточку (мышь или клавиатура)

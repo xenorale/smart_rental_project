@@ -26,13 +26,37 @@ export function Range({ title, low, high, onLow, onHigh, min }) {
 }
 
 export function SearchFilters({ config, filters, change, editPoint, reset, showMore, clearArea, applyExample, refresh }) {
+  const [panelOpen, setPanelOpen] = useState(false);
   const points = filters.points;
   const extraCount = [filters.size_min !== null || filters.size_max !== null,
     filters.floor_min !== null || filters.floor_max !== null,
     filters.no_first, filters.no_last, filters.no_commission,
     filters.source !== 'all'].filter(Boolean).length;
+  const activeCount = filters.rooms.length + extraCount + (filters.district ? 1 : 0) + (points.length ? 1 : 0);
   const toggleRoom = room => change({ rooms: filters.rooms.includes(room) ? filters.rooms.filter(value => value !== room) : [...filters.rooms, room] });
-  return <section className="search-panel property-search" aria-label="Фильтры поиска">
+  // Компактная строка условий для мобильных: свёрнутая панель заменяется чипами
+  const thousands = value => Math.round(value / 1000);
+  const priceLabel = filters.price_min !== null && filters.price_max !== null ? `${thousands(filters.price_min)}–${thousands(filters.price_max)} тыс. ₽`
+    : filters.price_min !== null ? `от ${thousands(filters.price_min)} тыс. ₽`
+      : filters.price_max !== null ? `до ${thousands(filters.price_max)} тыс. ₽` : 'Любая цена';
+  return <section className={'search-panel property-search' + (panelOpen ? ' panel-open' : '')} aria-label="Фильтры поиска">
+    <div className="filter-summary">
+      <button className="summary-toggle" type="button" aria-expanded={panelOpen} aria-label="Условия поиска"
+        onClick={() => setPanelOpen(value => !value)}>
+        <SlidersHorizontal size={15} /> Условия{activeCount > 0 && <b>{activeCount}</b>}
+        <ChevronDown className={'summary-chevron' + (panelOpen ? ' open' : '')} size={15} />
+      </button>
+      <div className="summary-chips">
+        {filters.rooms.length > 0 && <span className="summary-chip">
+          {filters.rooms.map(index => index === 0 ? 'студия' : index + '-комн.').join(', ')}
+        </span>}
+        {filters.district && <span className="summary-chip">{filters.district}</span>}
+        <span className="summary-chip">{priceLabel}</span>
+        {points.length > 0 && <span className="summary-chip">
+          {points.length} {points.length === 1 ? 'точка' : points.length < 5 ? 'точки' : 'точек'} в маршруте
+        </span>}
+      </div>
+    </div>
     <div className="property-row">
       <label className="filter-field district-field">
         <span className="field-label"><MapPin size={15} /> РАЙОН</span>
