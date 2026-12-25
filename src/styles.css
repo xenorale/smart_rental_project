@@ -434,6 +434,12 @@ a { color: inherit; }
 .review-summary div { margin: 8px 0; padding: 9px; background: #fff; border-radius: 9px; font-size: 13px; }
 .review-summary p { margin-top: 5px; line-height: 1.4; }
 .review-summary small { color: var(--muted); }
+.place-org { margin-top: 9px; padding: 10px; background: #fff; border-radius: 9px; font-size: 13px; }
+.place-org-heading { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; }
+.place-org-heading small { color: var(--muted); }
+.place-rating { color: var(--accent-deep); font-weight: 600; }
+.place-org p { margin-top: 6px; line-height: 1.4; }
+.place-org .route-link { margin-top: 6px; }
 .raw-reviews { margin-top: 10px; font-size: 12px; line-height: 1.5; }
 .raw-reviews ol { padding-left: 20px; margin-bottom: 0; }
 .raw-reviews li + li { margin-top: 4px; }
@@ -442,6 +448,8 @@ a { color: inherit; }
 .import-modal { width: min(580px, calc(100vw - 24px)); }
 .import-form { display: grid; gap: 13px; }
 .import-hint { font-size: 12px; line-height: 1.55; color: var(--muted); background: var(--surface-2); border-radius: var(--r-ctrl); padding: 10px 12px; }
+.import-hint.small { background: none; padding: 0; }
+.auto-fetch-button { justify-self: start; }
 .import-sources button b { display: inline-grid; place-items: center; min-width: 17px; height: 17px; margin-left: 6px; padding: 0 4px; border-radius: 999px; background: var(--accent); font-size: 10px; }
 .import-form textarea {
   width: 100%; resize: vertical; min-height: 84px; padding: 9px 10px;

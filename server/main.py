@@ -12,7 +12,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .catalog import IMPORTED, PLACES, all_homes
+from .fetcher import FetchError, import_cian_offers, run_cian_fetch
 from .live_routes import YANDEX_KEY
+from .place_reviews import PlaceReviewsError, place_reviews
 from .places import suggest
 from .property_notes import notes_for
 from .routing import DATA
@@ -133,43 +135,83 @@ def remember_summary(key, value):
     summaries[key] = value
 
 
+async def ollama_pros_cons(reviews):
+    """Просит локальную модель расписать отзывы на плюсы и минусы с проверяемыми цитатами."""
+    text = "\n".join(f"{index}. {review}" for index, review in enumerate(reviews, 1))
+    async with model_lock:
+        async with httpx.AsyncClient(timeout=55, trust_env=False) as client:
+            response = await client.post(f"{OLLAMA}/api/chat", json={
+                "model": MODEL,
+                "stream": False,
+                "keep_alive": 0,
+                "format": SUMMARY_SCHEMA,
+                "options": {"num_gpu": 0, "num_thread": 4, "num_ctx": 2048, "num_predict": 300, "temperature": 0},
+                "messages": [
+                    {"role": "system", "content": "Распредели исходные отзывы в pros (плюсы) и cons (минусы). В каждом пункте укажи source (номер отзыва) и quote (дословное предложение на русском). Скопируй предложения точно, без пересказа. Каждый отзыв используй один раз. Формат JSON."},
+                    {"role": "user", "content": text},
+                ],
+            })
+            response.raise_for_status()
+        payload = json.loads(response.json()["message"]["content"])
+    result = verified_quotes(payload, reviews)
+    if not result["pros"] and not result["cons"]:
+        raise ValueError("No verified excerpts")
+    return {**result, "model": MODEL}
+
+
 @app.post("/api/homes/{home_id}/summary")
 async def summary(home_id: str, scope: Literal["flat", "building", "district"] = "building"):
     home = all_homes().get(home_id)
     if home is None:
         raise HTTPException(404, "Такой квартиры нет")
     key = (home_id, scope)
-    async with model_lock:
-        if key in summaries:
-            return summaries[key]
-        reviews = notes_for(home)[scope]["reviews"]
-        if not reviews:
-            raise HTTPException(422, "Для этого раздела отзывов пока нет")
-        text = "\n".join(f"{index}. {review}" for index, review in enumerate(reviews, 1))
-        try:
-            async with httpx.AsyncClient(timeout=55, trust_env=False) as client:
-                response = await client.post(f"{OLLAMA}/api/chat", json={
-                    "model": MODEL,
-                    "stream": False,
-                    "keep_alive": 0,
-                    "format": SUMMARY_SCHEMA,
-                    "options": {"num_gpu": 0, "num_thread": 4, "num_ctx": 2048, "num_predict": 300, "temperature": 0},
-                    "messages": [
-                        {"role": "system", "content": "Распредели исходные отзывы в pros (плюсы) и cons (минусы). В каждом пункте укажи source (номер отзыва) и quote (дословное предложение на русском). Скопируй предложения точно, без пересказа. Каждый отзыв используй один раз. Формат JSON."},
-                        {"role": "user", "content": text},
-                    ],
-                })
-                response.raise_for_status()
-            payload = json.loads(response.json()["message"]["content"])
-            result = verified_quotes(payload, reviews)
-            if not result["pros"] and not result["cons"]:
-                raise ValueError("No verified excerpts")
-        except httpx.HTTPError as error:
-            raise HTTPException(503, "Локальная модель недоступна. Исходные отзывы можно прочитать ниже") from error
-        except (ValueError, KeyError, TypeError, AttributeError) as error:
-            raise HTTPException(502, "Модель не вернула проверяемые цитаты. Исходные отзывы доступны ниже") from error
-        remember_summary(key, {**result, "model": MODEL})
+    if key in summaries:
         return summaries[key]
+    reviews = notes_for(home)[scope]["reviews"]
+    if not reviews:
+        raise HTTPException(422, "Для этого раздела отзывов пока нет")
+    try:
+        result = await ollama_pros_cons(reviews)
+    except httpx.HTTPError as error:
+        raise HTTPException(503, "Локальная модель недоступна. Исходные отзывы можно прочитать ниже") from error
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
+        raise HTTPException(502, "Модель не вернула проверяемые цитаты. Исходные отзывы доступны ниже") from error
+    remember_summary(key, result)
+    return summaries[key]
+
+
+@app.post("/api/autofetch")
+async def autofetch(pages: int = Query(default=1, ge=1, le=3)):
+    """Автоматически собирает свежие объявления Циана через настоящий браузер."""
+    try:
+        cards = await asyncio.to_thread(run_cian_fetch, pages)
+    except FetchError as error:
+        raise HTTPException(502, str(error)) from error
+    result = await asyncio.to_thread(import_cian_offers, cards)
+    if not result["imported"]:
+        raise HTTPException(422, "Не удалось добавить объявления — возможно, они уже есть в каталоге")
+    return result
+
+
+@app.get("/api/places/reviews")
+async def place_reviews_endpoint(
+    address: str = Query(min_length=5, max_length=200),
+    with_summary: bool = False,
+):
+    """Отзывы о месте из Яндекс Карт: координаты адреса и организации рядом."""
+    try:
+        data = await asyncio.to_thread(place_reviews, address)
+    except PlaceReviewsError as error:
+        raise HTTPException(502, str(error)) from error
+    data["summary"] = None
+    if with_summary:
+        reviews = [review for organization in data["organizations"] for review in organization["reviews"]]
+        if reviews:
+            try:
+                data["summary"] = await ollama_pros_cons(reviews[:12])
+            except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+                pass
+    return data
 
 
 if (ROOT / "dist").is_dir():

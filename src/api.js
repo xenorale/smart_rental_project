@@ -54,6 +54,19 @@ export function clearImport(signal) {
   return api('/import', { method: 'DELETE', signal });
 }
 
+export function autofetchCian(pages = 1, signal) {
+  return api('/autofetch?pages=' + pages, { method: 'POST', signal });
+}
+
+export function placeReviews(address, withSummary = false, signal) {
+  return api('/places/reviews?address=' + encodeURIComponent(address) + '&with_summary=' + (withSummary ? 1 : 0), { signal });
+}
+
+export function yandexMapsLink(address) {
+  const query = /воронеж/i.test(address) ? address : address + ', Воронеж';
+  return 'https://yandex.ru/maps/?text=' + encodeURIComponent(query);
+}
+
 export const money = value => new Intl.NumberFormat('ru-RU').format(value) + ' ₽';
 export const roomName = rooms => rooms === 0 ? 'Студия' : rooms === null || rooms === undefined ? 'Комнаты не указаны' : rooms + '-комнатная';
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { ArrowUpRight, Car, Download, Footprints, Heart, MapPin, Search, Sparkles, Trash2, X } from 'lucide-react';
-import { api, clearImport, importListings, mapsRoute, money, roomName } from './api';
+import { api, autofetchCian, clearImport, importListings, mapsRoute, money, placeReviews, roomName, yandexMapsLink } from './api';
 
 export function Modal({ title, onClose, children, className = '' }) {
   const dialog = useRef(null);
@@ -100,6 +100,7 @@ export function ImportDialog({ sources, onClose, onDone }) {
   const [url, setUrl] = useState('');
   const [html, setHtml] = useState('');
   const [pending, setPending] = useState(false);
+  const [autoPending, setAutoPending] = useState(false);
   const [error, setError] = useState('');
   const importedTotal = sources.reduce((sum, item) => sum + item.imported, 0);
 
@@ -114,6 +115,19 @@ export function ImportDialog({ sources, onClose, onDone }) {
       setError(loadError.message);
     } finally {
       setPending(false);
+    }
+  }
+
+  async function autofetch() {
+    setAutoPending(true);
+    setError('');
+    try {
+      const result = await autofetchCian(1);
+      onDone(result);
+    } catch (loadError) {
+      setError(loadError.message);
+    } finally {
+      setAutoPending(false);
     }
   }
 
@@ -137,6 +151,12 @@ export function ImportDialog({ sources, onClose, onDone }) {
           Cian и Avito закрывают страницы от автоматических запросов. Самый надёжный способ: откройте выдачу
           площадки в браузере, сохраните страницу (Ctrl+S) и вставьте её HTML сюда. Можно также просто дать ссылку —
           сервер попробует загрузить её сам.
+        </p>
+        <button type="button" className="primary-button auto-fetch-button" onClick={autofetch} disabled={pending || autoPending}>
+          <Download size={16} /> {autoPending ? 'Открываем браузер и собираем Cian…' : 'Автоматически собрать с Циана'}
+        </button>
+        <p className="import-hint small">
+          Сервер откроет страницу Циана в настоящем браузере и добавит свежие объявления с адресами и координатами.
         </p>
         <div className="segmented import-sources" role="group" aria-label="Площадка">
           {sources.map(item => <button key={item.id} type="button" aria-pressed={source === item.id} onClick={() => setSource(item.id)}>
@@ -162,7 +182,57 @@ export function ImportDialog({ sources, onClose, onDone }) {
   );
 }
 
-function PropertyNotes({ homeId }) {
+function SummaryBlock({ result }) {
+  return <div className="review-summary" aria-live="polite">
+    {[['pros', 'Плюсы'], ['cons', 'Минусы']].map(([key, title]) => <div key={key}>
+      <strong>{title}</strong>
+      {result[key].length ? result[key].map(item => <p key={item.source}>«{item.quote}» <small>Отзыв {item.source}</small></p>) : <p>Недостаточно данных</p>}
+    </div>)}
+    <small>Локальная модель {result.model}</small>
+  </div>;
+}
+
+function PlaceReviews({ address }) {
+  const [data, setData] = useState(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+
+  async function collect() {
+    setPending(true);
+    setError('');
+    try {
+      setData(await placeReviews(address, true));
+    } catch (loadError) {
+      setError(loadError.message);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return <section className="review-section place-reviews" aria-label="Отзывы о месте">
+    <h3><MapPin size={19} /> Отзывы о месте</h3>
+    <p>Организации рядом с адресом из Яндекс Карт: что о них пишут жители</p>
+    {!data && <button type="button" className="secondary-button" onClick={collect} disabled={pending}>
+      {pending ? 'Открываем Яндекс Карты…' : 'Собрать отзывы'} <ArrowUpRight size={16} />
+    </button>}
+    {error && <p className="error" role="alert">{error}</p>}
+    {data && <>
+      {data.organizations.length ? data.organizations.map(organization => <article key={organization.url} className="place-org">
+        <div className="place-org-heading">
+          <strong>{organization.name}</strong>
+          {organization.rating != null && <span className="place-rating">★ {organization.rating.toFixed(1)}</span>}
+          <small>{organization.reviewCount} отзывов</small>
+        </div>
+        <a className="route-link" href={organization.url} target="_blank" rel="noreferrer"
+          aria-label={'Отзывы на Яндекс Картах: ' + organization.name}>Отзывы на Яндекс Картах <ArrowUpRight size={13} /></a>
+        {organization.reviews.slice(0, 2).map((review, index) => <p key={index}>«{review.length > 180 ? review.slice(0, 180) + '…' : review}»</p>)}
+      </article>) : <p>Яндекс не нашёл организаций рядом с этим адресом</p>}
+      {data.summary && <SummaryBlock result={data.summary} />}
+    </>}
+  </section>;
+}
+
+function PropertyNotes({ homeId, address }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [scope, setScope] = useState('flat');
@@ -215,18 +285,13 @@ function PropertyNotes({ homeId }) {
           {pending === scope ? 'Читаем отзывы…' : 'Сделать сводку'} <ArrowUpRight size={16} />
         </button>}
         {errors[scope] && <p className="error" role="alert">{errors[scope]}</p>}
-        {result && <div className="review-summary" aria-live="polite">
-          {[['pros', 'Плюсы'], ['cons', 'Минусы']].map(([key, title]) => <div key={key}>
-            <strong>{title}</strong>
-            {result[key].length ? result[key].map(item => <p key={item.source}>«{item.quote}» <small>Отзыв {item.source}</small></p>) : <p>Недостаточно данных</p>}
-          </div>)}
-          <small>Локальная модель {result.model}</small>
-        </div>}
+        {result && <SummaryBlock result={result} />}
         <details className="raw-reviews" key={scope}>
           <summary>Исходные отзывы</summary>
           {current.reviews.length ? <ol>{current.reviews.map(review => <li key={review}>{review}</li>)}</ol> : <p>Отзывов пока нет</p>}
         </details>
       </section>
+      {scope === 'building' && address && <PlaceReviews address={address} />}
     </>}
   </section>;
 }
@@ -242,6 +307,8 @@ export function HomeDetails({ home, points, saved, onSave, onClose }) {
           <strong>{money(home.price)}</strong> <span>/ мес.</span>
           <p>{roomName(home.rooms)}{home.area != null ? ` · ${home.area} м²` : ''} · этаж {home.floor}{home.source && home.source !== 'demo' ? ` · ${home.source === 'cian' ? 'Cian' : 'Avito'}` : ''}</p>
           {home.url && <a className="route-link" href={home.url} target="_blank" rel="noreferrer">Исходное объявление <ArrowUpRight size={13} /></a>}
+          <a className="route-link" href={yandexMapsLink(home.address)} target="_blank" rel="noreferrer"
+            aria-label={'Адрес на Яндекс Картах: ' + home.address}>Адрес на Яндекс Картах <ArrowUpRight size={13} /></a>
         </div>
         <button className={'icon-button favorite' + (saved ? ' saved' : '')}
           aria-label={saved ? 'Убрать из избранного' : 'В избранное'} aria-pressed={saved} onClick={onSave}><Heart size={20} /></button>
@@ -264,7 +331,7 @@ export function HomeDetails({ home, points, saved, onSave, onClose }) {
         <summary>{home.offers.length} объявления об этой квартире <ArrowUpRight size={15} /></summary>
         {home.offers.map(offer => <div key={offer.name}>{offer.name}<strong>{money(offer.price)}</strong></div>)}
       </details>}
-      <PropertyNotes homeId={home.id} />
+      <PropertyNotes homeId={home.id} address={home.address} />
     </Modal>
   );
 }
