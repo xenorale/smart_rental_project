@@ -30,29 +30,39 @@ function savedHomes() {
 
 const sourceLabels = { demo: 'Демо', cian: 'Cian', avito: 'Avito' };
 
-function Listing({ home, points, saved, onOpen, onSave }) {
+function Listing({ home, points, saved, onOpen, onSave, highlighted, onHover }) {
+  const ref = useRef(null);
+  // Подсветка карточки при наведении на метку карты (и с клавиатуры)
+  useEffect(() => { if (highlighted) ref.current?.scrollIntoView({ block: 'nearest' }); }, [highlighted]);
   const source = home.source && home.source !== 'demo' ? home.source : null;
+  const sub = [home.floor != null ? 'Этаж ' + home.floor : null, home.district].filter(Boolean).join(' · ');
   return (
-    <article className="listing-card">
+    <article ref={ref} className={'listing-card' + (highlighted ? ' hovered' : '')}
+      onMouseEnter={() => onHover(home.id)} onMouseLeave={() => onHover(null)}
+      onFocus={() => onHover(home.id)} onBlur={() => onHover(null)}>
       <button className="listing-main" type="button" onClick={onOpen} aria-label={'Открыть квартиру: ' + home.address}>
-        {home.photo
-          ? <img src={home.photo} alt="" loading="lazy" />
-          : <span className="listing-photo photo-placeholder" aria-hidden="true"><House size={22} /></span>}
-        <div className="listing-info">
-          <div className="listing-price">{money(home.price)} <span>/ мес.</span></div>
-          <h3>{roomName(home.rooms)}{home.area != null ? ` · ${home.area} м²` : ''}</h3>
-          <p>{home.address}</p>
-          {home.times.length ? <div className="times">
-            {home.times.map((duration, index) => <span title={points[index]?.name} key={index}>
-              <i className={'marker-' + index}>{index + 1}</i>{duration} мин
-            </span>)}
-          </div> : <span className="listing-floor">Этаж {home.floor}{source ? '' : ` · ${home.district}`}</span>}
+        <span className={'listing-photo' + (home.photo ? '' : ' photo-placeholder')}>
+          {home.photo ? <img src={home.photo} alt="" loading="lazy" /> : <House size={22} aria-hidden="true" />}
           {source && <span className={'source-badge badge-' + source}>{sourceLabels[source]}</span>}
-        </div>
+        </span>
+        <span className="listing-info">
+          <span className="listing-price">{money(home.price)} <span>/ мес.</span></span>
+          <span className="listing-meta">{roomName(home.rooms)}{home.area != null ? ` · ${home.area} м²` : ''}</span>
+          <span className="listing-address">{home.address}</span>
+          {sub && <span className="listing-sub">{sub}</span>}
+          {(home.times.length > 0 || home.commission === 0) && <span className="listing-extra">
+            {home.times.length > 0 && <span className="times">
+              {home.times.map((duration, index) => <span title={points[index]?.name} key={index}>
+                <i className={'marker-' + index}>{index + 1}</i>{duration} мин
+              </span>)}
+            </span>}
+            {home.commission === 0 && <span className="chip-ok">Без комиссии</span>}
+          </span>}
+        </span>
       </button>
       <button className={'icon-button favorite' + (saved ? ' saved' : '')} type="button"
         aria-label={(saved ? 'Убрать из избранного: ' : 'В избранное: ') + home.address}
-        aria-pressed={saved} onClick={onSave}><Heart size={18} /></button>
+        aria-pressed={saved} onClick={onSave}><Heart size={19} /></button>
     </article>
   );
 }
@@ -89,6 +99,8 @@ function App() {
   const [importNote, setImportNote] = useState('');
   const [active, setActive] = useState(null);
   const [favorites, setFavorites] = useState(savedHomes);
+  const [hovered, setHovered] = useState(null);
+  const [view, setView] = useState('list');
   const mapAnchor = useRef(null);
   const points = filters.points;
   const applied = result?.points ?? EMPTY_LIST;
@@ -205,9 +217,8 @@ function App() {
       {isSearch ? <>
         <div className="intro">
           <div>
-            <div className="eyebrow"><span /> ДОЛГОСРОЧНАЯ АРЕНДА</div>
             <h1>Снять квартиру <span>в Воронеже.</span></h1>
-            <p>Выберите район и параметры жилья. Если важно время в дороге, добавьте свои точки</p>
+            <p className="intro-sub">Долгосрочная аренда · время в пути до ваших точек</p>
           </div>
           <div className="intro-actions">
             {config && <button className="demo-note-button" onClick={() => setImporting(true)}><Download size={15} /> Импорт с Cian и Avito{importedTotal > 0 && <b>{importedTotal}</b>}</button>}
@@ -231,17 +242,21 @@ function App() {
       {isSearch && !loading && result?.route_source === 'fallback' &&
         <div className="search-error" role="status">Пробки сейчас недоступны. Показываем расчёт по дорожной сети OpenStreetMap</div>}
 
-      <div className="workspace" ref={mapAnchor}>
-        <RentalMap points={isSearch ? applied : EMPTY_LIST} result={isSearch ? result : null}
-          homes={homes} active={active?.id} onOpen={openHome}
-          area={isSearch ? filters.area : null} onArea={isSearch ? area => changeFilters({ area }) : undefined}
-          picking={Boolean(picking)} onPick={selectMapPoint} onCancel={() => { setEditor(picking); setPicking(null); }} />
+      <div className="view-toggle" role="group" aria-label="Что показать">
+        <button aria-pressed={view === 'list'} onClick={() => setView('list')}><House size={15} /> Список</button>
+        <button aria-pressed={view === 'map'} onClick={() => setView('map')}><MapPin size={15} /> Карта</button>
+      </div>
+      <div className="workspace" ref={mapAnchor} data-view={view}>
         <section className="results" aria-label={isSearch ? 'Результаты поиска' : 'Сохранённые квартиры'}>
           <div className="results-heading">
             <div>
               <h2>{isSearch ? 'Квартиры' : 'Сохранённые квартиры'}</h2>
-              <p aria-live="polite">{isSearch && loading ? 'Обновляем подбор…' :
-                <>{homes.length} {plural(homes.length, ['вариант', 'варианта', 'вариантов'])}{isSearch && ' по вашим условиям'}</>}</p>
+              <p className="count-line" aria-live="polite">
+                {isSearch && loading ? 'Обновляем подбор…' :
+                  <>{homes.length} {plural(homes.length, ['вариант', 'варианта', 'вариантов'])}{isSearch && ' по вашим условиям'}</>}
+                {isSearch && !loading && homes.length > 0 && homes.every(home => !home.source || home.source === 'demo') &&
+                  <span className="chip-demo">демо-данные</span>}
+              </p>
             </div>
             {isSearch && <label className="sort">
               <ArrowDownWideNarrow size={16} />
@@ -253,7 +268,8 @@ function App() {
           </div>
           <div className={'listing-list' + (isSearch && loading ? ' updating' : '')}>
             {homes.map(home => <Listing key={home.id} home={home} points={home.routePoints || applied}
-              saved={Boolean(favorites[home.id])} onOpen={() => openHome(home)} onSave={() => toggleFavorite(home)} />)}
+              saved={Boolean(favorites[home.id])} onOpen={() => openHome(home)} onSave={() => toggleFavorite(home)}
+              highlighted={hovered === home.id} onHover={setHovered} />)}
             {!homes.length && (!isSearch || (!loading && !error)) && <div className="empty">
               {isSearch ? <House size={28} /> : <Heart size={27} />}
               <h3>{isSearch ? 'К сожалению, ничего не подобрали' : 'Пока ничего не сохранено'}</h3>
@@ -265,6 +281,10 @@ function App() {
             {!homes.length && isSearch && loading && <div className="loading-bars" aria-hidden="true"><i /><i /><i /></div>}
           </div>
         </section>
+        <RentalMap points={isSearch ? applied : EMPTY_LIST} result={isSearch ? result : null}
+          homes={homes} active={active?.id} hovered={hovered} onHover={setHovered} onOpen={openHome}
+          area={isSearch ? filters.area : null} onArea={isSearch ? area => changeFilters({ area }) : undefined}
+          picking={Boolean(picking)} onPick={selectMapPoint} onCancel={() => { setEditor(picking); setPicking(null); }} />
       </div>
 
       <footer className="footer">
