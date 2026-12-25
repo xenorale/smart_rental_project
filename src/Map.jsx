@@ -49,7 +49,7 @@ export default function RentalMap({ points, result, homes, active, onOpen, area,
       minZoom: 11, maxZoom: 17, zoomSnap: .25, maxBounds: bounds, maxBoundsViscosity: .8,
       scrollWheelZoom: false,
     }).setView(center, element.current.clientWidth < 500 ? 11.75 : 12.75);
-    mapRef.current = { map, overlay: L.layerGroup().addTo(map) };
+    mapRef.current = { map, zones: L.layerGroup().addTo(map), markers: L.layerGroup().addTo(map) };
     setZoom(map.getZoom());
     map.on('zoomend', () => setZoom(map.getZoom()));
     for (const [name, lat, lon] of labels) {
@@ -76,28 +76,33 @@ export default function RentalMap({ points, result, homes, active, onOpen, area,
   }, []);
 
   useEffect(() => {
-    const { map, overlay } = mapRef.current;
-    overlay.clearLayers();
+    const { zones } = mapRef.current;
+    zones.clearLayers();
     if (area) L.rectangle([[area.south, area.west], [area.north, area.east]], {
       color: '#3b4931', weight: 2, fill: false, dashArray: '7 6', interactive: false,
-    }).addTo(overlay);
+    }).addTo(zones);
     result?.areas.forEach((area, index) => {
       if (area) L.geoJSON(area, {
         style: { color: zoneColors[index], opacity: .65, fillOpacity: .08, weight: 1.5, dashArray: '5 6' },
         interactive: false,
-      }).addTo(overlay);
+      }).addTo(zones);
     });
     if (result?.overlap) L.geoJSON(result.overlap, {
       style: { color: '#859a29', fillColor: '#d6ee61', fillOpacity: .43, weight: 2 },
       interactive: false,
-    }).addTo(overlay);
+    }).addTo(zones);
+  }, [area, result]);
 
+  useEffect(() => {
+    const { map, markers } = mapRef.current;
+    markers.clearLayers();
     points.forEach((point, index) => {
       const icon = textIcon(index + 1, 'map-destination marker-' + index, [16, 16]);
-      L.marker([point.lat, point.lon], { icon, title: point.name, zIndexOffset: 400, interactive: false, keyboard: false }).addTo(overlay);
+      L.marker([point.lat, point.lon], { icon, title: point.name, zIndexOffset: 400, interactive: false, keyboard: false }).addTo(markers);
     });
     const groups = new Map();
     for (const home of homes) {
+      if (home.lat == null || home.lon == null) continue;
       const pixel = map.project([home.lat, home.lon], zoom ?? map.getZoom());
       const key = (zoom ?? map.getZoom()) < 14.5 ? [Math.round(pixel.x / 76), Math.round(pixel.y / 36)].join(':') : home.id;
       if (!groups.has(key)) groups.set(key, []);
@@ -112,28 +117,28 @@ export default function RentalMap({ points, result, homes, active, onOpen, area,
           icon: badge, title: group.length + ' квартир. Приблизить', interactive: !picking, keyboard: !picking,
         });
         marker.on('click', () => map.fitBounds(groupBounds, { padding: [65, 80], maxZoom: 15 }));
-        marker.addTo(overlay);
+        marker.addTo(markers);
         continue;
       }
       const icon = textIcon(money(home.price), 'map-price' + (home.id === active ? ' active' : ''), [0, 13]);
       const marker = L.marker([home.lat, home.lon], { icon, title: home.address, interactive: !picking, keyboard: !picking, zIndexOffset: home.id === active ? 300 : 0 });
       marker.on('click', () => { if (!clicks.current.picking) onOpen(home); });
-      marker.addTo(overlay);
+      marker.addTo(markers);
     }
-  }, [points, result, homes, active, onOpen, picking, area, zoom]);
+  }, [points, homes, active, onOpen, picking, zoom]);
 
   function reset() {
     const map = mapRef.current.map;
     const view = points.length ? L.latLngBounds(points.map(point => [point.lat, point.lon])) : null;
     if (view) {
-      for (const home of homes) view.extend([home.lat, home.lon]);
+      for (const home of homes) if (home.lat != null) view.extend([home.lat, home.lon]);
       map.fitBounds(view, { padding: [45, 60], maxZoom: 14 });
     } else {
       map.setView(center, element.current.clientWidth < 500 ? 11.75 : 12.75);
     }
   }
 
-  function useVisibleArea() {
+  function searchVisibleArea() {
     const view = mapRef.current.map.getBounds();
     const next = {
       south: Math.max(bounds[0][0], view.getSouth()), west: Math.max(bounds[0][1], view.getWest()),
@@ -160,7 +165,7 @@ export default function RentalMap({ points, result, homes, active, onOpen, area,
         </div>
         <button aria-label="Показать всю область" onClick={reset}><LocateFixed size={18} /></button>
       </div>
-      {onArea && !picking && <button className="map-area-button" type="button" onClick={useVisibleArea}>
+      {onArea && !picking && <button className="map-area-button" type="button" onClick={searchVisibleArea}>
         <Scan size={16} /> Искать в этой области
       </button>}
       {points.length > 0 && <div className="map-legend">

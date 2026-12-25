@@ -5,8 +5,16 @@ import { Modal } from './Dialogs';
 const roomOptions = ['Студия', '1', '2', '3', '4+'];
 
 function Numeric({ label, value, onChange, min = 0, placeholder }) {
-  return <input type="number" inputMode="numeric" min={min} aria-label={label}
-    value={value ?? ''} placeholder={placeholder} onChange={event => onChange(event.target.value === '' ? null : Number(event.target.value))} />;
+  // Клипы: только целые числа не ниже min — сервер не должен получать отрицательные или дробные значения
+  function handle(event) {
+    const raw = event.target.value;
+    if (raw === '') return onChange(null);
+    const number = Number(raw);
+    if (!Number.isFinite(number)) return onChange(null);
+    onChange(Math.max(min, Math.round(number)));
+  }
+  return <input type="number" inputMode="numeric" min={min} step={1} aria-label={label}
+    value={value ?? ''} placeholder={placeholder} onChange={handle} />;
 }
 
 export function Range({ title, low, high, onLow, onHigh, min }) {
@@ -21,7 +29,8 @@ export function SearchFilters({ config, filters, change, editPoint, reset, showM
   const points = filters.points;
   const extraCount = [filters.size_min !== null || filters.size_max !== null,
     filters.floor_min !== null || filters.floor_max !== null,
-    filters.no_first, filters.no_last, filters.no_commission].filter(Boolean).length;
+    filters.no_first, filters.no_last, filters.no_commission,
+    filters.source !== 'all'].filter(Boolean).length;
   const toggleRoom = room => change({ rooms: filters.rooms.includes(room) ? filters.rooms.filter(value => value !== room) : [...filters.rooms, room] });
   return <section className="search-panel property-search" aria-label="Фильтры поиска">
     <div className="property-row">
@@ -82,10 +91,19 @@ export function MoreFilters({ filters, onSave, onClose }) {
   const [values, setValues] = useState({
     size_min: filters.size_min, size_max: filters.size_max, floor_min: filters.floor_min, floor_max: filters.floor_max,
     no_first: filters.no_first, no_last: filters.no_last, no_commission: filters.no_commission,
+    source: filters.source,
   });
   const set = (key, value) => setValues(current => ({ ...current, [key]: value }));
-  const invalid = [['size_min', 'size_max'], ['floor_min', 'floor_max']].some(([min, max]) =>
-    values[min] !== null && values[max] !== null && values[min] > values[max]);
+  const problems = [];
+  for (const [min, max] of [['size_min', 'size_max'], ['floor_min', 'floor_max']]) {
+    if (values[min] !== null && values[max] !== null && values[min] > values[max]) problems.push('Значение «от» должно быть меньше или равно значению «до»');
+    for (const key of [min, max]) {
+      if (values[key] !== null && (!Number.isInteger(values[key]) || values[key] < (key === 'floor_min' || key === 'floor_max' ? 1 : 0))) {
+        problems.push(key.startsWith('size') ? 'Площадь — целое число от 0 м²' : 'Этаж — целое число от 1');
+      }
+    }
+  }
+  const invalid = problems.length > 0;
   return <Modal title="Параметры квартиры" onClose={onClose}>
     <form className="extra-filter-form" onSubmit={event => { event.preventDefault(); if (!invalid) onSave(values); }}>
       <div className="extra-fields">
@@ -98,11 +116,27 @@ export function MoreFilters({ filters, onSave, onClose }) {
           <Range title="Этаж" low={values.floor_min} high={values.floor_max} min={1} onLow={value => set('floor_min', value)} onHigh={value => set('floor_max', value)} />
         </div>
       </div>
+      <div className="filter-field">
+        <span className="field-label">ИСТОЧНИК ОБЪЯВЛЕНИЙ</span>
+        <span className="select-field source-field">
+          <select aria-label="Источник объявлений" value={values.source} onChange={event => set('source', event.target.value)}>
+            <option value="all">Все источники</option>
+            <option value="demo">Демо-каталог</option>
+            <option value="cian">Cian</option>
+            <option value="avito">Avito</option>
+          </select><ChevronDown size={15} />
+        </span>
+      </div>
       {[['no_first', 'Не первый этаж'], ['no_last', 'Не последний этаж'], ['no_commission', 'Без комиссии']].map(([key, label]) =>
         <label className="check-filter" key={key}><input type="checkbox" checked={values[key]} onChange={event => set(key, event.target.checked)} />{label}</label>
       )}
-      {invalid && <p className="form-error" role="alert">Значение «от» должно быть меньше или равно значению «до»</p>}
-      <div className="modal-actions"><button className="primary-button" disabled={invalid}>Применить</button></div>
+      {invalid && <p className="form-error" role="alert">{problems[0]}</p>}
+      <div className="modal-actions"><button type="button" className="reset-filters" onClick={() => onSave({ ...defaultExtra })}>Сбросить</button><button type="submit" className="primary-button" disabled={invalid}>Применить</button></div>
     </form>
   </Modal>;
 }
+
+const defaultExtra = {
+  size_min: null, size_max: null, floor_min: null, floor_max: null,
+  no_first: false, no_last: false, no_commission: false, source: 'all',
+};

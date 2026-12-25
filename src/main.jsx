@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowDownWideNarrow, ArrowRight, ChevronDown, Clock3, Heart, House, Info, MapPin, Search } from 'lucide-react';
+import { ArrowDownWideNarrow, ArrowRight, ChevronDown, Clock3, Download, Heart, House, Info, MapPin, Search } from 'lucide-react';
 import { api, money, roomName, searchHomes } from './api';
 import RentalMap from './Map';
-import { HomeDetails, PointEditor } from './Dialogs';
+import { HomeDetails, ImportDialog, PointEditor } from './Dialogs';
 import { MoreFilters, SearchFilters } from './Filters';
 import '@fontsource-variable/inter';
 import './styles.css';
@@ -11,33 +11,43 @@ import './styles.css';
 const EMPTY_LIST = [];
 const emptyPoint = { name: '', lat: null, lon: null, mode: 'walk', limit: 20 };
 const defaultFilters = {
-  district: null, area: null, price_min: null, price_max: 45000, rooms: [], points: [],
+  district: null, area: null, price_min: null, price_max: 45000, rooms: [], points: [], source: 'all',
   size_min: null, size_max: null, floor_min: null, floor_max: null, no_first: false, no_last: false, no_commission: false,
 };
+const FAVORITES_VERSION = 1;
 
 function savedHomes() {
   try {
-    const value = JSON.parse(localStorage.getItem('closer.saved') || '{}');
-    return value && !Array.isArray(value) && typeof value === 'object' ? value : {};
+    const value = JSON.parse(localStorage.getItem('closer.saved') || 'null');
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+    if (value.version !== FAVORITES_VERSION) return {};
+    const homes = value.homes;
+    return homes && typeof homes === 'object' && !Array.isArray(homes) ? homes : {};
   } catch {
     return {};
   }
 }
 
+const sourceLabels = { demo: 'Демо', cian: 'Cian', avito: 'Avito' };
+
 function Listing({ home, points, saved, onOpen, onSave }) {
+  const source = home.source && home.source !== 'demo' ? home.source : null;
   return (
     <article className="listing-card">
       <button className="listing-main" type="button" onClick={onOpen} aria-label={'Открыть квартиру: ' + home.address}>
-        <img src={home.photo} alt="" loading="lazy" />
+        {home.photo
+          ? <img src={home.photo} alt="" loading="lazy" />
+          : <span className="listing-photo photo-placeholder" aria-hidden="true"><House size={22} /></span>}
         <div className="listing-info">
           <div className="listing-price">{money(home.price)} <span>/ мес.</span></div>
-          <h3>{roomName(home.rooms)} · {home.area} м²</h3>
+          <h3>{roomName(home.rooms)}{home.area != null ? ` · ${home.area} м²` : ''}</h3>
           <p>{home.address}</p>
           {home.times.length ? <div className="times">
             {home.times.map((duration, index) => <span title={points[index]?.name} key={index}>
               <i className={'marker-' + index}>{index + 1}</i>{duration} мин
             </span>)}
-          </div> : <span className="listing-floor">Этаж {home.floor} · {home.district}</span>}
+          </div> : <span className="listing-floor">Этаж {home.floor}{source ? '' : ` · ${home.district}`}</span>}
+          {source && <span className={'source-badge badge-' + source}>{sourceLabels[source]}</span>}
         </div>
       </button>
       <button className={'icon-button favorite' + (saved ? ' saved' : '')} type="button"
@@ -65,6 +75,7 @@ function Header({ tab, count, onChange }) {
 function App() {
   const [tab, setTab] = useState('search');
   const [config, setConfig] = useState(null);
+  const [configError, setConfigError] = useState('');
   const [filters, setFilters] = useState(defaultFilters);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -74,6 +85,8 @@ function App() {
   const [editor, setEditor] = useState(null);
   const [picking, setPicking] = useState(null);
   const [more, setMore] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importNote, setImportNote] = useState('');
   const [active, setActive] = useState(null);
   const [favorites, setFavorites] = useState(savedHomes);
   const mapAnchor = useRef(null);
@@ -83,7 +96,7 @@ function App() {
   useEffect(() => {
     const controller = new AbortController();
     api('/config', { signal: controller.signal }).then(setConfig).catch(error => {
-      if (error.name !== 'AbortError') setError(error.message);
+      if (error.name !== 'AbortError') setConfigError(error.message);
     });
     return () => controller.abort();
   }, []);
@@ -111,15 +124,19 @@ function App() {
   }, [filters, refreshKey]);
 
   useEffect(() => {
-    try { localStorage.setItem('closer.saved', JSON.stringify(favorites)); } catch {}
+    try { localStorage.setItem('closer.saved', JSON.stringify({ version: FAVORITES_VERSION, homes: favorites })); } catch {}
   }, [favorites]);
 
   const homes = useMemo(() => {
     if (tab === 'saved') return Object.values(favorites);
     const list = result?.listings ?? EMPTY_LIST;
     return [...list].sort((a, b) => {
-      const byTime = (home) => home.times.reduce((sum, time) => sum + time, 0);
-      return (sort === 'time' ? byTime(a) - byTime(b) : 0) || a.price - b.price;
+      if (sort === 'time') {
+        const byTime = home => home.times.reduce((sum, time) => sum + time, 0);
+        return (byTime(a) - byTime(b)) || a.price - b.price;
+      }
+      if (sort === 'area') return (b.area ?? 0) - (a.area ?? 0) || a.price - b.price;
+      return a.price - b.price;
     });
   }, [tab, favorites, result, sort]);
 
@@ -170,7 +187,17 @@ function App() {
     changeFilters({ points: [{ ...first, mode: 'car', limit: 20 }, { ...second, mode: 'walk', limit: 5 }] });
   }
 
+  function finishImport(report) {
+    setImporting(false);
+    setImportNote(report.cleared
+      ? 'Импортированные объявления удалены'
+      : `Добавлено ${report.imported} объявлений, пропущено ${report.skipped} (нет цены, адреса или координат)`);
+    setRefreshKey(value => value + 1);
+    setTimeout(() => setImportNote(''), 8000);
+  }
+
   const isSearch = tab === 'search';
+  const importedTotal = config?.sources?.reduce((sum, item) => sum + item.imported, 0) ?? 0;
 
   return <>
     <Header tab={tab} count={Object.keys(favorites).length} onChange={switchTab} />
@@ -182,10 +209,13 @@ function App() {
             <h1>Снять квартиру <span>в Воронеже.</span></h1>
             <p>Выберите район и параметры жилья. Если важно время в дороге, добавьте свои точки</p>
           </div>
-          <details className="demo-note">
-            <summary><Info size={16} /> Демо-каталог</summary>
-            <p>Квартиры, цены и отзывы приведены для примера. Время в пути рассчитано по дорожной сети города</p>
-          </details>
+          <div className="intro-actions">
+            {config && <button className="demo-note-button" onClick={() => setImporting(true)}><Download size={15} /> Импорт с Cian и Avito{importedTotal > 0 && <b>{importedTotal}</b>}</button>}
+            <details className="demo-note">
+              <summary><Info size={16} /> Демо-каталог</summary>
+              <p>Квартиры, цены и отзывы приведены для примера. Время в пути рассчитано по дорожной сети города. Реальные объявления можно импортировать с Cian и Avito</p>
+            </details>
+          </div>
         </div>
         <SearchFilters config={config} filters={filters} change={changeFilters} editPoint={editPoint}
           reset={() => { setFilters(defaultFilters); setSort('price'); }}
@@ -195,6 +225,8 @@ function App() {
         <div><h1>Избранное<span>.</span></h1><p>Квартиры, которые вы сохранили в этом браузере</p></div>
       </div>}
 
+      {configError && <div className="search-error" role="alert">{configError}</div>}
+      {importNote && <div className="search-note" role="status">{importNote}</div>}
       {isSearch && error && <div className="search-error" role="alert">{error}</div>}
       {isSearch && !loading && result?.route_source === 'fallback' &&
         <div className="search-error" role="status">Пробки сейчас недоступны. Показываем расчёт по дорожной сети OpenStreetMap</div>}
@@ -213,8 +245,9 @@ function App() {
             </div>
             {isSearch && <label className="sort">
               <ArrowDownWideNarrow size={16} />
-              <select value={applied.length ? sort : 'price'} aria-label="Сортировка" onChange={event => setSort(event.target.value)}>
+              <select value={sort === 'time' && !applied.length ? 'price' : sort} aria-label="Сортировка" onChange={event => setSort(event.target.value)}>
                 <option value="price">По цене</option><option value="time" disabled={!applied.length}>По времени</option>
+                <option value="area">По площади</option>
               </select><ChevronDown size={13} />
             </label>}
           </div>
@@ -225,7 +258,7 @@ function App() {
               {isSearch ? <House size={28} /> : <Heart size={27} />}
               <h3>{isSearch ? 'К сожалению, ничего не подобрали' : 'Пока ничего не сохранено'}</h3>
               <p>{!isSearch ? 'Сохраните понравившийся вариант кнопкой с сердцем' : result?.property_matches && points.length ?
-                'В демо-каталоге нет квартиры, которая укладывается во все лимиты. Попробуйте дать больше времени на дорогу' :
+                'В каталоге нет квартиры, которая укладывается во все лимиты. Попробуйте дать больше времени на дорогу' :
                 'Попробуйте расширить область на карте или изменить фильтры квартиры'}</p>
               {!isSearch && <button className="secondary-button" onClick={() => switchTab('search')}>Перейти к поиску <ArrowRight size={16} /></button>}
             </div>}
@@ -245,6 +278,7 @@ function App() {
       onClose={() => setEditor(null)} onSave={savePoint} onPick={startPicking}
       onRemove={() => { changeFilters({ points: points.filter((_, index) => index !== editor.index) }); setEditor(null); }} />}
     {more && <MoreFilters filters={filters} onClose={() => setMore(false)} onSave={values => { changeFilters(values); setMore(false); }} />}
+    {importing && config && <ImportDialog sources={config.sources} onClose={() => setImporting(false)} onDone={finishImport} />}
     {active && <HomeDetails key={active.id} home={active} points={active.routePoints} saved={Boolean(favorites[active.id])}
       onSave={() => toggleFavorite(active)} onClose={() => setActive(null)} />}
   </>;

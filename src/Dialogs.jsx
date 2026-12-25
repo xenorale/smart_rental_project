@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { ArrowUpRight, Car, Footprints, Heart, MapPin, Search, Sparkles, X } from 'lucide-react';
-import { api, mapsRoute, money, roomName } from './api';
+import { ArrowUpRight, Car, Download, Footprints, Heart, MapPin, Search, Sparkles, Trash2, X } from 'lucide-react';
+import { api, clearImport, importListings, mapsRoute, money, roomName } from './api';
 
 export function Modal({ title, onClose, children, className = '' }) {
   const dialog = useRef(null);
@@ -95,6 +95,73 @@ export function PointEditor({ editor, places, canRemove, onClose, onSave, onRemo
 
 const sections = [['flat', 'Квартира'], ['building', 'Дом'], ['district', 'Район']];
 
+export function ImportDialog({ sources, onClose, onDone }) {
+  const [source, setSource] = useState(sources[0]?.id ?? 'cian');
+  const [url, setUrl] = useState('');
+  const [html, setHtml] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const importedTotal = sources.reduce((sum, item) => sum + item.imported, 0);
+
+  async function submit(event) {
+    event.preventDefault();
+    setPending(true);
+    setError('');
+    try {
+      const result = await importListings({ source, url: url.trim() || null, html: html.trim() || null });
+      onDone(result);
+    } catch (loadError) {
+      setError(loadError.message);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function remove() {
+    setPending(true);
+    try {
+      await clearImport();
+      onDone({ imported: 0, skipped: 0, total: 0, cleared: true });
+    } catch (loadError) {
+      setError(loadError.message);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const chosen = sources.find(item => item.id === source);
+  return (
+    <Modal title="Импорт объявлений" onClose={onClose} className="import-modal">
+      <form onSubmit={submit} className="import-form">
+        <p className="import-hint">
+          Cian и Avito закрывают страницы от автоматических запросов. Самый надёжный способ: откройте выдачу
+          площадки в браузере, сохраните страницу (Ctrl+S) и вставьте её HTML сюда. Можно также просто дать ссылку —
+          сервер попробует загрузить её сам.
+        </p>
+        <div className="segmented import-sources" role="group" aria-label="Площадка">
+          {sources.map(item => <button key={item.id} type="button" aria-pressed={source === item.id} onClick={() => setSource(item.id)}>
+            {item.label}{item.imported > 0 && <b>{item.imported}</b>}
+          </button>)}
+        </div>
+        <label className="field">Ссылка на выдачу
+          <input type="url" value={url} maxLength={500} placeholder={chosen?.url} onChange={event => setUrl(event.target.value)} />
+        </label>
+        <label className="field">HTML сохранённой страницы
+          <textarea value={html} rows={5} maxLength={2_000_000} placeholder="Можно оставить пустым, если дали ссылку"
+            onChange={event => setHtml(event.target.value)} />
+        </label>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <div className="modal-actions import-actions">
+          {importedTotal > 0 && <button type="button" className="text-button" onClick={remove} disabled={pending}><Trash2 size={15} /> Очистить импорт</button>}
+          <button type="submit" className="primary-button" disabled={pending || (!url.trim() && !html.trim())}>
+            <Download size={16} /> {pending ? 'Загружаем…' : 'Импортировать'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function PropertyNotes({ homeId }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -167,9 +234,15 @@ function PropertyNotes({ homeId }) {
 export function HomeDetails({ home, points, saved, onSave, onClose }) {
   return (
     <Modal title={home.address} onClose={onClose} className="home-modal">
-      <img className="detail-photo" src={home.photo} alt="Пример интерьера" />
+      {home.photo
+        ? <img className="detail-photo" src={home.photo} alt="Пример интерьера" />
+        : <div className="detail-photo photo-placeholder" role="img" aria-label="Фото нет"><MapPin size={26} /><span>Фото объявления не импортировано</span></div>}
       <div className="detail-price">
-        <div><strong>{money(home.price)}</strong> <span>/ мес.</span><p>{roomName(home.rooms)} · {home.area} м² · этаж {home.floor}</p></div>
+        <div>
+          <strong>{money(home.price)}</strong> <span>/ мес.</span>
+          <p>{roomName(home.rooms)}{home.area != null ? ` · ${home.area} м²` : ''} · этаж {home.floor}{home.source && home.source !== 'demo' ? ` · ${home.source === 'cian' ? 'Cian' : 'Avito'}` : ''}</p>
+          {home.url && <a className="route-link" href={home.url} target="_blank" rel="noreferrer">Исходное объявление <ArrowUpRight size={13} /></a>}
+        </div>
         <button className={'icon-button favorite' + (saved ? ' saved' : '')}
           aria-label={saved ? 'Убрать из избранного' : 'В избранное'} aria-pressed={saved} onClick={onSave}><Heart size={20} /></button>
       </div>
