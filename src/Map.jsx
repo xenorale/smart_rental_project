@@ -35,9 +35,10 @@ function textIcon(content, className, anchor) {
   return L.divIcon({ className, html: node, iconAnchor: anchor, iconSize: [0, 0] });
 }
 
-export default function RentalMap({ points, result, homes, active, onOpen, area, onArea, picking, onPick, onCancel }) {
+export default function RentalMap({ points, result, homes, active, hovered, onOpen, onHover, area, onArea, picking, onPick, onCancel }) {
   const element = useRef(null);
   const mapRef = useRef(null);
+  const hoverRefs = useRef(new Map());
   const clicks = useRef({ picking, onPick });
   const [mapError, setMapError] = useState(false);
   const [zoom, setZoom] = useState(null);
@@ -96,6 +97,7 @@ export default function RentalMap({ points, result, homes, active, onOpen, area,
   useEffect(() => {
     const { map, markers } = mapRef.current;
     markers.clearLayers();
+    hoverRefs.current.clear();
     points.forEach((point, index) => {
       const icon = textIcon(index + 1, 'map-destination marker-' + index, [16, 16]);
       L.marker([point.lat, point.lon], { icon, title: point.name, zIndexOffset: 400, interactive: false, keyboard: false }).addTo(markers);
@@ -123,9 +125,19 @@ export default function RentalMap({ points, result, homes, active, onOpen, area,
       const icon = textIcon(money(home.price), 'map-price' + (home.id === active ? ' active' : ''), [0, 13]);
       const marker = L.marker([home.lat, home.lon], { icon, title: home.address, interactive: !picking, keyboard: !picking, zIndexOffset: home.id === active ? 300 : 0 });
       marker.on('click', () => { if (!clicks.current.picking) onOpen(home); });
+      marker.on('mouseover', () => onHover?.(home.id));
+      marker.on('mouseout', () => onHover?.(null));
+      hoverRefs.current.set(home.id, marker);
       marker.addTo(markers);
     }
-  }, [points, homes, active, onOpen, picking, zoom]);
+  }, [points, homes, active, onOpen, onHover, picking, zoom]);
+
+  // Подсветка метки при наведении на карточку (мышь или клавиатура)
+  useEffect(() => {
+    for (const [id, marker] of hoverRefs.current) {
+      marker.getElement()?.classList.toggle('hovered', id === hovered);
+    }
+  }, [hovered, homes, zoom]);
 
   function reset() {
     const map = mapRef.current.map;
