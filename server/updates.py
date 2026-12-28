@@ -111,13 +111,34 @@ TOPICS = {
 }
 
 
-def candidates(name, district, days):
+def nearby_matcher(center):
+    from .places import address_index
+    from math import hypot
+
+    streets = {}
+    for address, lat, lon, _ in address_index():
+        if hypot((lat-center[0])*111190, (lon-center[1])*69000) > 3000:
+            continue
+        street, _, number = address.rpartition(", ")
+        street = re.sub(r"\b(?:улица|переулок|проспект|бульвар|шоссе|проезд)\b","",street).strip().lower()
+        if street and number:
+            streets.setdefault(street,set()).add(number.lower())
+    pattern = re.compile(r"(?<!\w)("+"|".join(map(re.escape,sorted(streets,key=len,reverse=True)))+
+                         r")(?:\s+улица)?[ ,]+(?:д(?:ом)?\.?\s*)?(\d+[\w/]*)(?![\w/]|[\s,]+(?:с|стр\.?|к|корп\.?)\s*\d)",re.I)
+
+    def match(text):
+        return next((m for m in pattern.finditer(text) if m[2].lower() in streets.get(m[1].lower(),())),None)
+    return match
+
+
+def candidates(name, district, days, center=None):
     street, number = name.rsplit(", ",1)
     street = re.sub(r"\b(?:улица|переулок|проспект|бульвар|шоссе|проезд)\b","",street).strip() or street
     number = re.sub(r"\s+(?:с|стр\.?)\s*\d+$", "", number, flags=re.I)
     term = district[:-2] if district else street.split()[-1]
+    nearby = nearby_matcher(center) if center else None
     sources = CHANNELS | FEEDS
-    jobs = {k:pool.submit(archive,k,(term+"ом районе" if district else term) if k in CHANNELS else "",days) for k in sources}
+    jobs = {k:pool.submit(archive,k,(term+"ом районе" if district else term) if k in CHANNELS and not nearby else "",days) for k in sources}
     items, checks, seen = [], [], set()
     for key, job in jobs.items():
         rows, error = job.result()
@@ -125,7 +146,7 @@ def candidates(name, district, days):
         checks.append({"name": sources[key], "count":len(recent), "error":error,
                        "oldest":min((r[0].isoformat() for r in recent),default="")})
         for stamp, url, text in recent:
-            match = (re.search(r"\b"+re.escape(term)+r"\w*\s+район(?:а|е|у|ом|ах|ы|ов)?\b", text, re.I)
+            match = nearby(text) if nearby else (re.search(r"\b"+re.escape(term)+r"\w*\s+район(?:а|е|у|ом|ах|ы|ов)?\b", text, re.I)
                      if district else exact(text,street,number))
             if not match:
                 continue
@@ -140,4 +161,4 @@ def candidates(name, district, days):
                 seen.add(fingerprint)
                 items.append(dict(topic=topic,date=stamp.isoformat(),source=sources[key],text=excerpt,url=url))
     items.sort(key=lambda i:i["date"], reverse=True)
-    return {"target":district+" район" if district else street+", "+number,"items":items,"checks":checks}
+    return {"target":("До 3 км от дома · "+name) if nearby else district+" район" if district else street+", "+number,"items":items,"checks":checks}

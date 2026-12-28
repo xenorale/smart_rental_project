@@ -9,6 +9,17 @@ from server.check import house
 
 
 class EnvironmentTests(unittest.TestCase):
+    def test_nearby(self):
+        from server.updates import nearby_matcher
+        match = nearby_matcher(house(26398)[1:3])
+        self.assertTrue(match("На Хользунова, 41 обновили двор"))
+        self.assertFalse(match("На Станкевича, 45к1 обновили двор"))
+        self.assertFalse(match("В Коминтерновском районе открыли парк"))
+        lots = [p for p in area(26398)["places"] if "parking" in p]
+        self.assertGreaterEqual(len(lots), 3)
+        self.assertLess(lots[2]["meters"], 160)
+        self.assertTrue(any("клиентов" in p["parking"]["access"] for p in lots))
+
     def test_parking_access(self):
         lots = [p for p in area(25171)["places"] if p["kind"] == "free"]
         self.assertIn("владельца", lots[0]["parking"]["access"])

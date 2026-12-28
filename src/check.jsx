@@ -21,7 +21,7 @@ function Digest({index,district,days}) {
   useEffect(()=>{
     let active=true
     setData(null)
-    request('updates/'+index+'?days='+days+'&district='+encodeURIComponent(district)).then(r=>{
+    request('updates/'+index+'?days='+days+(district?'&nearby=true':'')+'&district='+encodeURIComponent(district)).then(r=>{
       if(active)setData(r)
     }).catch(()=>{if(active)setData({error:true})})
     return ()=>{active=false}
@@ -34,6 +34,7 @@ function Digest({index,district,days}) {
   const checked=data.checks.reduce((sum,c)=>sum+c.count,0)
   return <div className="digest">
     <h4>{data.target}</h4>
+    {district && <small>В сводке только публикации с распознанным адресом в радиусе 3 км по прямой. </small>}
     <small>За {days} дней · проверено записей: {checked}. Доступна только часть архива.</small>
     {data.archived>0 && <p>Из локального архива · {data.archived}</p>}
     {data.archive_error && <p>Архив недоступен. Показываем только текущий поиск.</p>}

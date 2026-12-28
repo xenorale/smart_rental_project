@@ -52,9 +52,10 @@ export function Area({area,prefs,setPrefs}){
       {places.filter(p=>!within(p)).map(p=><Place key={p.kind} item={p}/>)}
     </details>}
     <h3><CircleParking/> Парковки до 500 м</h3>
-    <small>Ближайшая отметка каждого типа. Плата и возможность въезда проверяются отдельно. Ворота рядом могут вести на соседнюю территорию.</small>
-    {lots.sort((a,b)=>a.meters-b.meters).map(p=><Place key={p.kind} item={p}/>)}
+    <small>Шесть ближайших отметок OSM и другие типы тарифа. Карты могут отличаться. Плата и возможность въезда проверяются отдельно. Ворота рядом могут вести на соседнюю территорию.</small>
+    {lots.map(p=><Place key={p.parking.source} item={p}/>)}
     <p>{!lots.length?'На карте нет подходящих отметок. ':''}Данные © OpenStreetMap. Проверьте знаки и доступ во двор на месте.</p>
+    {area.center && <p><a target="_blank" rel="noreferrer" href={`https://yandex.ru/maps/193/voronezh/?ll=${area.center[1]},${area.center[0]}&z=18&text=парковки`}>Парковки у дома в Яндекс Картах ↗</a></p>}
     <a href="https://vrnparking.ru/ru/" target="_blank" rel="noreferrer">Тарифы и зоны Воронежа ↗</a>
   </aside>
 }

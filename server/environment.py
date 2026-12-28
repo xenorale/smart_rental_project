@@ -29,8 +29,9 @@ def parking_data():
 
 def parking_info(ref, lat, lon):
     access, barriers = parking_data()
-    limit = {"permissive": "Въезд на усмотрение владельца", "yes": "Отмечен общий доступ",
-             "public": "Отмечен общий доступ"}.get(access.get(ref), "Доступ неизвестен")
+    limit = {"private":"Частная территория", "customers":"Только для клиентов", "no":"Въезд запрещён", "residents":"Только для жителей",
+             "permissive": "Въезд на усмотрение владельца", "yes": "Отмечен общий доступ",
+             "public": "Отмечен общий доступ"}.get(access.get(ref), "Доступ неизвестен" if access.get(ref) in (None,"unknown") else "Въезд ограничен")
     nearby = [(math.hypot((lat-y)*111190,(lon-x)*69000),kind) for y,x,kind in barriers
               if abs(lat-y)<0.00055 and abs(lon-x)<0.00088]
     distance, kind = min(nearby, default=(100,None))
@@ -45,6 +46,7 @@ def surroundings(lat, lon):
     graph = road_graph()
     times = graph.times_to(lat, lon, "walk", 1800)
     closest = {}
+    lots = []
     for kind, name, y, x, osm_type, osm_id in services():
         if kind == "school" and re.search("искусств|музыкальн|спортивн|художественн|сдюш|дюсш|автошкол", name, re.I):
             continue
@@ -53,16 +55,25 @@ def surroundings(lat, lon):
         distance = math.hypot((lat-y)*111190, (lon-x)*69000)
         if distance > (500 if kind in {"paid","free","parking"} else 1500):
             continue
+        lot = kind in {"paid","free","parking"}
         if kind in closest and closest[kind]["meters"] <= distance:
             continue
         seconds = graph.time_from(y, x, "walk", times)
-        closest[kind] = dict(kind=kind, point=[y,x], label=LABELS[kind], name=name, meters=round(distance, 1),
+        item = dict(kind=kind, point=[y,x], label=LABELS[kind], name=name, meters=round(distance, 1),
                              minutes=max(1, math.ceil(seconds/60)) if seconds is not None else None,
                              route=f"https://yandex.ru/maps/?rtext={lat},{lon}~{y},{x}&rtt=pd",
                              map=f"https://yandex.ru/maps/193/voronezh/?ll={x},{y}&z=18&pt={x},{y},pm2rdm")
-        if kind in {"paid","free","parking"}:
-            closest[kind]["parking"] = parking_info(f"{osm_type}/{osm_id}",y,x)
-    return [closest[k] for k in LABELS if k in closest]
+        if lot:
+            item["parking"] = parking_info(f"{osm_type}/{osm_id}",y,x)
+            lots.append(item)
+        else:
+            closest[kind] = item
+    lots.sort(key=lambda p:p["meters"])
+    shown = lots[:6]
+    for item in lots[6:]:
+        if not any(p["kind"] == item["kind"] for p in shown):
+            shown.append(item)
+    return [closest[k] for k in LABELS if k in closest] + shown
 
 
 BASE = "https://voronezh.domdata.ru"

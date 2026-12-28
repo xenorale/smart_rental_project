@@ -221,12 +221,13 @@ async def place_reviews_endpoint(
 
 
 @app.get("/api/updates/{index}")
-async def housing_digest(index: int, district: str = "", days: int = 180):
+async def housing_digest(index: int, district: str = "", days: int = 180, nearby: bool = False):
     if days not in (30,180):
         raise HTTPException(422, "Неизвестный период")
     if district and district not in DISTRICTS:
         raise HTTPException(422, "Неизвестный район")
-    data = await asyncio.to_thread(candidates, house(index)[0], district, days)
+    name, lat, lon, _ = house(index)
+    data = await asyncio.to_thread(candidates, name, district, days, (lat,lon) if nearby else None)
     try:
         await asyncio.to_thread(merge_archive, data, days)
     except (sqlite3.Error, OSError):

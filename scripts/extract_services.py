@@ -14,8 +14,6 @@ class Services(osmium.SimpleHandler):
         if key not in {"pharmacy", "school", "kindergarten", "parking", "clinic", "hospital"}:
             return
         if key == "parking":
-            if tags.get("access") not in {None, "yes", "public", "permissive"}:
-                return
             key = {"yes": "paid", "no": "free"}.get(tags.get("fee"), "parking")
         if kind == "node":
             lat, lon = obj.lat, obj.lon
