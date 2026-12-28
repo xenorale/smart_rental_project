@@ -8,7 +8,7 @@ from ddgs.exceptions import DDGSException
 from fastapi import APIRouter, Query, HTTPException
 from pydantic import BaseModel, Field
 
-from .updates import district_at, updates, exact
+from .updates import district_at, exact
 from .places import address_index, words
 from .environment import surroundings, passport
 from ddgs.exceptions import TimeoutException, RatelimitException
@@ -39,13 +39,6 @@ def house(index):
 def area(index: int):
     name, lat, lon, _ = house(index)
     return {"name": name, "places": surroundings(lat, lon), "districts": DISTRICTS, "district": district_at(lat, lon)}
-
-
-@router.get("/api/updates/{index}")
-def headlines(index: int, district: str = ""):
-    if district and district not in DISTRICTS:
-        raise HTTPException(422, "Неизвестный район")
-    return updates(house(index)[0], district)
 
 
 @router.get("/api/passport/{index}")

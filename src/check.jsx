@@ -14,32 +14,36 @@ async function request(path, data) {
   return res.json()
 }
 
-function LocalNews({index,district}) {
+function Digest({index,district,days}) {
   const [data,setData]=useState(null)
-  const [all,setAll]=useState(false)
+  const [attempt,retry]=useState(0)
   useEffect(()=>{
     let active=true
-    request('updates/'+index+'?district='+encodeURIComponent(district)).then(r=>{
+    setData(null)
+    request('updates/'+index+'?days='+days+'&district='+encodeURIComponent(district)).then(r=>{
       if(active)setData(r)
     }).catch(()=>{if(active)setData({error:true})})
     return ()=>{active=false}
-  },[index,district])
-  if(!data)return <p role="status">Проверяем городские каналы и новости…</p>
-  if(data.error)return <p>Не удалось загрузить городские источники</p>
-  const count=data.items.filter(i=>i.scope==='Дом').length
-  return <div className="news">
-    <h4>{district?district+' район':'Дом и улица'} <small>Последние 180 дней</small></h4>
-    {!district && !count && <p>Точных упоминаний дома в свежих публикациях нет.{data.items.length>0?' Ниже новости всей улицы.':''}</p>}
-    {district && !data.items.length && <p>Свежих совпадений по району нет.</p>}
-    <details><summary>Источники · ответили {data.checks.filter(c=>!c.error).length} из {data.checks.length}</summary>
-      <p>Сколько свежих записей удалось проверить в доступной части каждой ленты</p>
+  },[index,district,days,attempt])
+  if(!data)return <p role="status">Проверяем источники и готовим сводку…</p>
+  if(data.error || data.unavailable)return <p>{data.unavailable?'Материалы найдены, но локальная модель не завершила разбор.':'Не удалось получить сводку.'} <button onClick={()=>retry(attempt+1)}>Повторить</button></p>
+  const answered=data.checks.filter(c=>!c.error).length
+  const groups=data.groups || []
+  return <div className="digest">
+    <h4>{data.target}</h4>
+    {!answered?<p>Источники не ответили. Оценить ситуацию пока нельзя.</p>:!groups.length?
+      <p>В доступных публикациях за {days} дней нет подтверждённых упоминаний бытовых событий {district?'в этом районе':'по этому номеру дома'}. Это не исключает перебоев.</p>:<>
+      {groups.map(g=><article key={g.topic+g.summary}>
+        <b>{g.topic}</b><p>{g.summary}</p>
+        <small>Публикации · {[...new Set(g.sources.map(i=>i.date.slice(5).split('-').reverse().join('.')))].join(', ')}</small>
+      </article>)}
+      <small>Даты публикаций. Несколько сообщений могут касаться одного события.</small>
+    </>}
+    <details><summary>Как проверили · {answered} из {data.checks.length} источников</summary>
+      <p>Доступные записи за выбранный период. Полнота архива не гарантирована. {data.model && 'Классификация · '+data.model}</p>
       {data.checks.map(c=><div key={c.name}>{c.name} · {c.error||c.count}</div>)}
+      {groups.flatMap(g=>g.sources.map(i=><p key={i.url}><a href={i.url} target="_blank" rel="noreferrer">{i.date} · {i.source} ↗</a><br/>{i.text}</p>))}
     </details>
-    {data.items.slice(0,all?10:3).map(i=><article key={i.url}>
-      <small><b>{i.scope}</b> · {i.date.split('-').reverse().join('.')} · <a target="_blank" rel="noreferrer" href={i.url}>{i.source} ↗</a></small>
-      <p>{i.text}</p>
-    </article>)}
-    {data.items.length>3 && <button onClick={()=>setAll(!all)}>{all?'Свернуть':'Все публикации · '+data.items.length}</button>}
   </div>
 }
 
@@ -98,6 +102,8 @@ function Report({address}) {
     return ()=>{active=false}
   },[attempt])
   const [area,setArea]=useState(null)
+  const [days,setDays]=useState(30)
+  const [more,setMore]=useState(false)
   const [tab,setTab]=useState('Дом')
   const [flat,setFlat]=useState('')
   const [unit,setUnit]=useState('')
@@ -111,17 +117,20 @@ function Report({address}) {
     <a target="_blank" rel="noreferrer" href={'https://yandex.ru/maps/193/voronezh/?text='+encodeURIComponent('Воронеж, '+address.name)}>Открыть в Яндекс Картах ↗</a>
     <div className="columns"><div>
       <Passport data={passport} retry={()=>retry(attempt+1)}/>
-      <h3>Что пишут о жилье</h3>
-      {['Дом','Квартира','Район'].map(t=><button key={t} aria-pressed={t===tab} onClick={()=>setTab(t)}>{t}</button>)}
+      <h3>Что происходило рядом</h3>
+      {['Дом','Квартира','Район'].map(t=><button key={t} aria-pressed={t===tab} onClick={()=>{setTab(t);setMore(false)}}>{t}</button>)}
       {tab==='Квартира' && <form onSubmit={e=>{e.preventDefault();setUnit(flat)}}>
         <p>При поиске номер квартиры вместе с адресом уйдёт во внешние поисковые системы.</p>
         <input aria-label="Квартира" required pattern="[0-9]{1,5}" placeholder="Номер квартиры" value={flat} onChange={e=>{setFlat(e.target.value); setUnit('')}}/>
         <button>Искать по квартире</button></form>}
       {tab==='Район' && !area && !district && <p>Определяем район…</p>}
-      {tab==='Район' && district && <p>{district} район</p>}
-      {tab==='Район' && area && !district && <p><select aria-label="Район" value={district} onChange={e=>setDistrict(e.target.value)}><option value="">Выберите район</option>{area?.districts?.map(d=><option key={d}>{d}</option>)}</select></p>}
-      {(tab==='Дом' || (tab==='Район' && district)) && <LocalNews key={'news-'+(tab==='Дом'?'home':district)} index={address.id} district={tab==='Район'?district:''}/>}
-      {(tab==='Дом'||(tab==='Квартира'?unit:district)) && <Evidence key={'reviews-'+(tab==='Дом'?'home':tab+unit+district)} index={address.id} flat={tab==='Квартира'?unit:''} district={tab==='Район'?district:''}/>}
+      {tab!=='Квартира' && <div className="news">
+        <div className="period">{[30,180].map(n=><button key={n} aria-pressed={days===n} onClick={()=>setDays(n)}>{n} дней</button>)}</div>
+        {tab==='Дом' && <Digest key={'home'+days} index={address.id} district="" days={days}/>}
+        {district?<Digest key={district+days} index={address.id} district={district} days={days}/>:area && <select aria-label="Район" value="" onChange={e=>setDistrict(e.target.value)}><option value="">Выберите район</option>{area.districts?.map(d=><option key={d}>{d}</option>)}</select>}
+        <button aria-expanded={more} onClick={()=>setMore(!more)}>{more?'Скрыть отзывы':'Поиск отзывов и ручной разбор'}</button>
+      </div>}
+      {(tab==='Квартира'?unit:more) && <Evidence key={tab+unit+district} index={address.id} flat={tab==='Квартира'?unit:''} district={tab==='Район'?district:''}/>}
       <Visit data={passport}/>
     </div><Area area={area}/></div>
   </section>

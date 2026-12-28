@@ -1,4 +1,5 @@
 import asyncio
+from datetime import date
 import json
 import os
 import re
@@ -11,7 +12,9 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .check import router
+from .check import router, house
+from .updates import candidates
+from .digest import classify, digest
 from .catalog import IMPORTED, PLACES, all_homes
 from .fetcher import FetchError, import_cian_offers, run_cian_fetch
 from .live_routes import YANDEX_KEY
@@ -213,6 +216,37 @@ async def place_reviews_endpoint(
             except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
                 pass
     return data
+
+
+@app.get("/api/updates/{index}")
+async def housing_digest(index: int, district: str = "", days: int = 180):
+    if days not in (30,180):
+        raise HTTPException(422, "Неизвестный период")
+    if district and district not in DISTRICTS:
+        raise HTTPException(422, "Неизвестный район")
+    data = await asyncio.to_thread(candidates, house(index)[0], district, days)
+    rows = data["items"]
+    result = {"target":data["target"], "checks":data["checks"], "groups":[]}
+    if not rows:
+        return result
+    key = ("digest", data["target"], tuple((r["url"],r["text"]) for r in rows))
+    async with model_lock:
+        if key not in summaries:
+            decisions = {}
+            try:
+                start = 0
+                while start < len(rows):
+                    batch = rows[start:start+8]
+                    window = (date.today()-date.fromisoformat(batch[0]["date"])).days // 30
+                    batch = [row for row in batch if (date.today()-date.fromisoformat(row["date"])).days // 30 == window]
+                    labels = await classify(batch,data["target"],OLLAMA,MODEL)
+                    for i in range(len(batch)):
+                        decisions[str(start+i)] = labels[str(i)]
+                    start += len(batch)
+                remember_summary(key,digest(data,decisions))
+            except (httpx.HTTPError, ValueError, KeyError, TypeError):
+                return {**result,"unavailable":True}
+        return {**result,"groups":summaries[key],"model":MODEL}
 
 
 app.include_router(router)

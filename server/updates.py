@@ -3,7 +3,7 @@ import json
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, timedelta
+from datetime import date
 from email.utils import parsedate_to_datetime
 from functools import lru_cache
 from html import unescape
@@ -74,27 +74,41 @@ def exact(text, street, number):
     return re.search(r"(?<!\w)"+pattern+r"(?![\w/]|[\s,]+(?:с|стр\.?|к|корп\.?)\s*\d)",text,re.I)
 
 
-def updates(name, district):
+TOPICS = {
+    "Вода": r"без (?:холодной |горячей )?воды|водоснабж|водовод|подач[ауи] (?:холодной |горячей )?воды|отключ\w* (?:холодную |горячую )?вод[уы]|прорыв труб",
+    "Отопление": r"отоплени|теплоснабж|теплотрасс|холодные батареи",
+    "Электричество": r"без света|электроснабж|отключ\w* (?:свет|электрич)|без электрич",
+    "Состояние дома": r"протечк|затопило|теч[её]т крыша|плесен|капремонт|ремонт подъезд|лифт\w* (?:не работа|слома)",
+    "Двор и уборка": r"антисанитари|вывоз\w* мусор|мусор\w* (?:не вывоз|во дворе)|благоустройств|уборк\w* снег|снег очищ|детск\w+ площадк",
+    "Шум и воздух": r"жал\w+ на (?:шум|запах)|неприятн\w* запах|зловони|шум по ночам",
+    "Парковка": r"платн\w+ парковк|парковочн\w+ мест",
+}
+
+
+def candidates(name, district, days):
     street, number = name.rsplit(", ",1)
     street = re.sub(r"\b(?:улица|переулок|проспект|бульвар|шоссе|проезд)\b","",street).strip() or street
+    number = re.sub(r"\s+(?:с|стр\.?)\s*\d+$", "", number, flags=re.I)
     term = district[:-2] if district else street.split()[-1]
-    pattern = (re.escape(term)+r"\w*\s+район\w*" if district else re.escape(street))
     sources = CHANNELS | FEEDS
     jobs = {k:pool.submit(read,k,term if k in CHANNELS else "",int(time.time()/900)) for k in sources}
     items, checks, seen = [], [], set()
     for key, job in jobs.items():
         rows, error = job.result()
-        recent = [r for r in rows if 0 <= (date.today()-r[0]).days <= 180]
+        recent = [r for r in rows if 0 <= (date.today()-r[0]).days < days]
         checks.append({"name": sources[key], "count":len(recent), "error":error})
         for stamp, url, text in recent:
-            match = re.search(r"(?<!\w)"+pattern+r"(?!\w)",text,re.I)
-            if not match or text in seen:
+            match = (re.search(r"\b"+re.escape(term)+r"\w*\s+район\w*", text, re.I)
+                     if district else exact(text,street,number))
+            if not match:
                 continue
-            seen.add(text)
-            house = None if district else exact(text,street,number)
-            scope = "Район" if district else "Дом" if house else "Улица"
-            start = max(0,(house or match).start()-95)
-            excerpt = ("…" if start else "")+text[start:start+245]+("…" if len(text)>start+245 else "")
-            items.append(dict(scope=scope,date=stamp.isoformat(),source=sources[key],text=excerpt,url=url))
-    items.sort(key=lambda i:(i["scope"]=="Дом", i["date"]),reverse=True)
-    return {"items":items[:10],"checks":checks}
+            excerpt = text[max(0,match.start()-150):match.end()+170]
+            if re.search(r"\b(?:дтп|сбил[аи]?|погиб\w*|наехал\w*|столкновени\w*)\b",excerpt,re.I):
+                continue
+            topic = next((t for t, pattern in TOPICS.items() if re.search(pattern,excerpt,re.I)),None)
+            fingerprint = re.sub(r"\W","",excerpt.lower())[:110]
+            if topic and fingerprint not in seen:
+                seen.add(fingerprint)
+                items.append(dict(topic=topic,date=stamp.isoformat(),source=sources[key],text=excerpt,url=url))
+    items.sort(key=lambda i:i["date"], reverse=True)
+    return {"target":district+" район" if district else street+", "+number,"items":items,"checks":checks}
