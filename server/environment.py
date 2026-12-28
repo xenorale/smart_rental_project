@@ -27,6 +27,10 @@ def surroundings(lat, lon):
     times = graph.times_to(lat, lon, "walk", 1800)
     closest = {}
     for kind, name, y, x, osm_type, osm_id in services():
+        if kind == "school" and re.search("искусств|музыкальн|спортивн|художественн|сдюш|дюсш|автошкол", name, re.I):
+            continue
+        if kind == "kindergarten" and "развивающий центр" in name.lower():
+            continue
         distance = math.hypot((lat-y)*111190, (lon-x)*69000)
         if distance > (500 if kind in {"paid","free","parking"} else 1500):
             continue
@@ -36,7 +40,7 @@ def surroundings(lat, lon):
         closest[kind] = dict(kind=kind, label=LABELS[kind], name=name, meters=round(distance, 1),
                              minutes=max(1, math.ceil(seconds/60)) if seconds is not None else None,
                              route=f"https://yandex.ru/maps/?rtext={lat},{lon}~{y},{x}&rtt=pd",
-                             osm=f"https://www.openstreetmap.org/{osm_type}/{osm_id}")
+                             map=f"https://yandex.ru/maps/193/voronezh/?ll={x},{y}&z=18&pt={x},{y},pm2rdm")
     return [closest[k] for k in LABELS if k in closest]
 
 

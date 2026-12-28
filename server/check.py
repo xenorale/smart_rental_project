@@ -8,7 +8,7 @@ from ddgs.exceptions import DDGSException
 from fastapi import APIRouter, Query, HTTPException
 from pydantic import BaseModel, Field
 
-from .discussions import discussions
+from .updates import district_at, updates, exact
 from .places import address_index, words
 from .environment import surroundings, passport
 from ddgs.exceptions import TimeoutException, RatelimitException
@@ -25,7 +25,7 @@ def addresses(q: str = Query(min_length=2, max_length=100)):
     matches = []
     for i, (name, _, _, terms) in enumerate(address_index()):
         if all(any(t.startswith(w) for t in terms) for w in tokens):
-            matches.append((sum(w not in terms for w in tokens), len(name), i, name))
+            matches.append((sum(w not in terms for w in tokens) + (2 if tokens[-1].isdigit() and name.split(", ")[-1] != tokens[-1] else 0), len(name), i, name))
     return [{"id": i, "name": name} for _, _, i, name in sorted(matches)[:7]]
 
 
@@ -38,7 +38,14 @@ def house(index):
 @router.get("/api/area/{index}")
 def area(index: int):
     name, lat, lon, _ = house(index)
-    return {"name": name, "places": surroundings(lat, lon), "districts": DISTRICTS}
+    return {"name": name, "places": surroundings(lat, lon), "districts": DISTRICTS, "district": district_at(lat, lon)}
+
+
+@router.get("/api/updates/{index}")
+def headlines(index: int, district: str = ""):
+    if district and district not in DISTRICTS:
+        raise HTTPException(422, "Неизвестный район")
+    return updates(house(index)[0], district)
 
 
 @router.get("/api/passport/{index}")
@@ -57,10 +64,10 @@ def search_web(query):
     if key:
         response = httpx.get("https://api.search.brave.com/res/v1/web/search",
                              headers={"X-Subscription-Token": key},
-                             params={"q": query, "search_lang": "ru", "count": 10}, timeout=10)
+                             params={"q": query, "search_lang": "ru", "count": 10, "freshness": "pm"}, timeout=10)
         response.raise_for_status()
         return [(r["url"], r["description"]) for r in response.json().get("web", {}).get("results", [])]
-    rows = DDGS(timeout=6).text(query, region="ru-ru", backend="yandex,bing,duckduckgo", max_results=10)
+    rows = DDGS(timeout=6).text(query, region="ru-ru", timelimit="m", backend="yandex,bing,duckduckgo", max_results=10)
     return [(r["href"], r["body"]) for r in rows]
 
 
@@ -73,10 +80,6 @@ def evidence(check: Check):
     if check.flat:
         target += ", кв. " + check.flat
     query = "Воронеж " + target + " отзывы " + ("жителей" if check.district else "жильцов")
-    if check.district:
-        posts = discussions(check.district)
-        if posts:
-            return {"query": query, "items": posts, "forum": True}
     try:
         rows = search_web(query)
     except (TimeoutException, httpx.TimeoutException):
@@ -109,7 +112,9 @@ def evidence(check: Check):
             skip = {"ул", "улица", "д", "дом", "проспект", "пр", "пер", "переулок"}
             street = " ".join(w for w in terms if w not in skip)
             text = " ".join(w for w in tokens if w not in skip)
-            if f" {street} " not in f" {text} ":
+            number = name.rsplit(", ",1)[-1].lower()
+            road = street.removesuffix(" "+number)
+            if not exact(" ".join(re.sub(r"\b(?:ул|улица|дом|проспект|пер|переулок)\b", "", body.lower().replace("ё","е")).split()), road, number):
                 continue
             if check.flat and not re.search(rf"\b(?:кв|квартира)\s*{check.flat}\b", text):
                 continue

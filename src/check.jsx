@@ -2,7 +2,8 @@ import {Area, Passport, Visit} from './Area'
 import React, {useEffect, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {ArrowUpRight, ArrowRight, MapPin, Search, Plus} from 'lucide-react'
-import '@fontsource-variable/manrope'
+import '@fontsource-variable/onest'
+import '@fontsource-variable/unbounded'
 import './check.css'
 
 async function request(path, data) {
@@ -11,6 +12,35 @@ async function request(path, data) {
   })
   if (!res.ok) throw Error()
   return res.json()
+}
+
+function LocalNews({index,district}) {
+  const [data,setData]=useState(null)
+  const [all,setAll]=useState(false)
+  useEffect(()=>{
+    let active=true
+    request('updates/'+index+'?district='+encodeURIComponent(district)).then(r=>{
+      if(active)setData(r)
+    }).catch(()=>{if(active)setData({error:true})})
+    return ()=>{active=false}
+  },[index,district])
+  if(!data)return <p role="status">Проверяем городские каналы и новости…</p>
+  if(data.error)return <p>Не удалось загрузить городские источники</p>
+  const count=data.items.filter(i=>i.scope==='Дом').length
+  return <div className="news">
+    <h4>{district?district+' район':'Дом и улица'} <small>Последние 180 дней</small></h4>
+    {!district && !count && <p>Точных упоминаний дома в свежих публикациях нет.{data.items.length>0?' Ниже новости всей улицы.':''}</p>}
+    {district && !data.items.length && <p>Свежих совпадений по району нет.</p>}
+    <details><summary>Источники · ответили {data.checks.filter(c=>!c.error).length} из {data.checks.length}</summary>
+      <p>Сколько свежих записей удалось проверить в доступной части каждой ленты</p>
+      {data.checks.map(c=><div key={c.name}>{c.name} · {c.error||c.count}</div>)}
+    </details>
+    {data.items.slice(0,all?10:3).map(i=><article key={i.url}>
+      <small><b>{i.scope}</b> · {i.date.split('-').reverse().join('.')} · <a target="_blank" rel="noreferrer" href={i.url}>{i.source} ↗</a></small>
+      <p>{i.text}</p>
+    </article>)}
+    {data.items.length>3 && <button onClick={()=>setAll(!all)}>{all?'Свернуть':'Все публикации · '+data.items.length}</button>}
+  </div>
 }
 
 function Evidence({index, flat, district}) {
@@ -29,20 +59,22 @@ function Evidence({index, flat, district}) {
     request('evidence',{index,flat,district}).then(data=>{
       if(!active)return
       setResults(data)
-      if(data.items.length && !data.forum) analyse(data.items)
+      
     }).catch(()=>setResults({failed:true,items:[]}))
     return ()=>{active=false}
   },[attempt])
   if(!results)return <p role="status">Ищем упоминания в сети…</p>
   return <>
-    <p>{results.forum?'Архив «Не сидится». Это упоминания района в обсуждениях. Проверьте дату и контекст.':results.manual?'Ваши отзывы':results.failed?results.reason || 'Сервер поиска недоступен.':results.items.length?'Фрагменты поисковой выдачи. Проверьте контекст в источниках.':'Проверено фрагментов: '+(results.checked||0)+'. Совпадений по адресу и теме нет.'}</p>
+    <p>{results.manual?'Ваши отзывы':results.failed?'Отзывы не загрузились. '+(results.reason || 'Сервер поиска недоступен.'):results.items.length?'Поисковые фрагменты без подтверждённой даты.':'Фрагментов в поиске отзывов: '+(results.checked||0)+'. Совпадений по адресу и теме нет.'}</p>
     {results.failed && <button onClick={()=>retry(attempt+1)}>Повторить поиск</button>}
     {results.query && <a href={'https://yandex.ru/search/?text='+encodeURIComponent(results.query)} target="_blank" rel="noreferrer">Проверить в Яндексе ↗</a>}
     <div aria-live="polite">{typeof summary==='string'?<p>{summary}</p>:summary && <>
       <h3>Разбор цитат · {summary.model}</h3>
       {['pros','cons'].map(k=>summary[k].map(i=><p key={i.source}><b>{k==='pros'?'Плюс':'Минус'}</b> · «{i.quote}» [{i.source}]</p>))}
     </>}</div>
+    <details open={results.manual || false} hidden={!results.items.length}><summary>Фрагменты · {results.items.length}</summary>
     {results.items.map((i,n)=><p key={n}>[{n+1}] {i.date && <b>{i.date} · </b>}{i.text} {i.url?<a href={i.url} target="_blank" rel="noreferrer">Источник ↗</a>:'· Ваш текст'}</p>)}
+    </details>
     <details><summary>Добавить отзывы для локального разбора</summary>
       <textarea aria-label="Отзывы" placeholder="По одному отзыву на строку, до 6 строк по 450 знаков" value={extra} onChange={e=>setExtra(e.target.value)}/>
       <button disabled={!extra.trim() || extra.trim().split('\n').length>6 || extra.split('\n').some(s=>s.length>450) || summary==='Идёт локальный разбор…'} onClick={()=>{
@@ -71,7 +103,7 @@ function Report({address}) {
   const [unit,setUnit]=useState('')
   const [district,setDistrict]=useState('')
   useEffect(()=>{
-    request('area/'+address.id).then(setArea).catch(()=>setArea({error:true}))
+    request('area/'+address.id).then(data=>{setArea(data);if(data.district)setDistrict(data.district)}).catch(()=>setArea({error:true}))
     document.getElementById('report').scrollIntoView()
   },[])
   return <section id="report">
@@ -79,14 +111,17 @@ function Report({address}) {
     <a target="_blank" rel="noreferrer" href={'https://yandex.ru/maps/193/voronezh/?text='+encodeURIComponent('Воронеж, '+address.name)}>Открыть в Яндекс Картах ↗</a>
     <div className="columns"><div>
       <Passport data={passport} retry={()=>retry(attempt+1)}/>
-      <h3>Отзывы и упоминания</h3>
+      <h3>Что пишут о жилье</h3>
       {['Дом','Квартира','Район'].map(t=><button key={t} aria-pressed={t===tab} onClick={()=>setTab(t)}>{t}</button>)}
       {tab==='Квартира' && <form onSubmit={e=>{e.preventDefault();setUnit(flat)}}>
         <p>При поиске номер квартиры вместе с адресом уйдёт во внешние поисковые системы.</p>
         <input aria-label="Квартира" required pattern="[0-9]{1,5}" placeholder="Номер квартиры" value={flat} onChange={e=>{setFlat(e.target.value); setUnit('')}}/>
         <button>Искать по квартире</button></form>}
-      {tab==='Район' && <p><select aria-label="Район" value={district} onChange={e=>setDistrict(e.target.value)}><option value="">Выберите район</option>{area?.districts?.map(d=><option key={d}>{d}</option>)}</select></p>}
-      {(tab==='Дом'||(tab==='Квартира'?unit:district)) && <Evidence key={tab+unit+district} index={address.id} flat={tab==='Квартира'?unit:''} district={tab==='Район'?district:''}/>}
+      {tab==='Район' && !area && !district && <p>Определяем район…</p>}
+      {tab==='Район' && district && <p>{district} район</p>}
+      {tab==='Район' && area && !district && <p><select aria-label="Район" value={district} onChange={e=>setDistrict(e.target.value)}><option value="">Выберите район</option>{area?.districts?.map(d=><option key={d}>{d}</option>)}</select></p>}
+      {(tab==='Дом' || (tab==='Район' && district)) && <LocalNews key={'news-'+(tab==='Дом'?'home':district)} index={address.id} district={tab==='Район'?district:''}/>}
+      {(tab==='Дом'||(tab==='Квартира'?unit:district)) && <Evidence key={'reviews-'+(tab==='Дом'?'home':tab+unit+district)} index={address.id} flat={tab==='Квартира'?unit:''} district={tab==='Район'?district:''}/>}
       <Visit data={passport}/>
     </div><Area area={area}/></div>
   </section>
@@ -143,7 +178,7 @@ function App(){
       <div className="guide"><div><small>Проверка перед переездом</small><h2>Пройдите свой<br/>обычный маршрут</h2></div><div><p>Задайте время на дорогу пешком. Посмотрите, какие места укладываются в ваш лимит, и откройте маршрут до каждого в Яндекс Картах.</p><button onClick={()=>document.querySelector('.search input').focus()}>Проверить адрес <ArrowRight size={20}/></button></div></div>
       <section id="faq"><h2>Вопросы</h2>
         <details><summary>Откуда данные?</summary><p>Адрес дома передаём поисковикам. Проверяем фрагменты выдачи, где встречается адрес. Там могут быть объявления и чужие мнения. Номер квартиры отправляем только при отдельном поиске по квартире.</p></details>
-        <details><summary>Как работает разбор?</summary><p>Локальная модель выделяет плюсы и минусы. Показываем только цитаты, найденные в исходном тексте. Модель может ошибиться со смыслом. Добавленные вручную отзывы обрабатываются локально.</p></details>
+        <details><summary>Как работает разбор?</summary><p>Локальная модель выделяет плюсы и минусы из добавленных вручную отзывов. Показываем только цитаты, найденные в исходном тексте. Модель может ошибиться со смыслом. Добавленные вручную отзывы обрабатываются локально.</p></details>
       </section>
     </main><footer>ближе. <a href="#top">Наверх ↑</a></footer>
   </>

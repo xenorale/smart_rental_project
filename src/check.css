@@ -1,5 +1,5 @@
 *{box-sizing:border-box}
-body{margin:0 auto;width:95%;max-width:1680px;background:#f8f8f4;color:#171915;font:500 16px/1.5 'Manrope Variable',sans-serif}
+body{margin:0 auto;width:95%;max-width:1680px;background:#f8f8f4;color:#171915;font:500 16px/1.5 'Onest Variable',sans-serif}
 button,input,textarea,select{font:inherit;color:inherit;border:0;border-radius:12px;padding:12px 16px}
 button,summary,select{cursor:pointer}
 a{color:inherit;text-underline-offset:4px}
@@ -85,3 +85,39 @@ button:active{transform:scale(.97)}
 @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}#report,.topics details[open] p{animation:appear .45s ease-out}@keyframes appear{from{opacity:0;transform:translateY(12px)}}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important}.hero:before{display:none}.topics details:hover:before{transform:none}}
 @media print{header,footer,.hero,#how,#faq,.guide,button,.columns button,textarea{display:none}.columns{display:block}#report{padding:0}.rating{color:black}.rating small{color:black}.place,.visit,.passport{break-inside:avoid}}
+
+h1,h2,.logo,.rating h3{font-family:'Unbounded Variable',sans-serif;font-weight:510;letter-spacing:-.055em}
+h1{font-size:clamp(64px,6.65vw,120px);line-height:1.09}
+h2{font-size:clamp(28px,3.3vw,54px);overflow-wrap:anywhere}
+.logo{font-size:26px;font-weight:700}
+.search input:focus{outline:none}
+.search:focus-within{box-shadow:0 0 0 3px #dafa57,0 10px 32px #071a3240}
+.search{gap:15px}
+.columns{line-height:1.58}
+.columns h3{letter-spacing:-.035em;margin-bottom:22px}
+.columns button{padding:12px 19px;margin:6px 10px 10px 0}
+.columns details{padding:15px 0;overflow-wrap:anywhere}
+.columns summary{font-weight:550;cursor:pointer}
+.columns a{text-decoration-color:#9caabb}
+.passport,.visit,aside{padding:clamp(20px,2.4vw,40px)}
+.facts{gap:28px 14px;margin:26px 0}
+.facts b{margin-top:5px;font-weight:580}
+.place{padding:21px 0}
+.rating{margin:0;padding:clamp(20px,2.2vw,36px)}
+.rating h3{margin:12px 0;font-size:32px}
+.rating input[type=range]{margin:20px 0;cursor:pointer}
+.rating .family{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #ffffff36;padding-top:21px;margin:21px 0 0;cursor:pointer}
+.family input{order:2;appearance:none;width:48px;height:28px;background:#62758b;border-radius:20px;padding:4px;margin:0;cursor:pointer;transition:background .25s}
+.family input:before{content:'';display:block;width:20px;height:20px;background:white;border-radius:50%;transition:transform .23s}
+.family input:checked{background:#dafa57}
+.family input:checked:before{transform:translateX(20px);background:#102944}
+.visit label{padding:8px 0;gap:14px;cursor:pointer}
+.news{background:white;border-radius:22px;padding:clamp(18px,2vw,32px);margin:18px 0 30px}
+.news h4{margin:0;font-size:21px;letter-spacing:-.025em}
+.news h4 small{display:block;font-weight:450;margin-top:3px}
+.news article{border-top:1px solid #dde2e7;padding:20px 0 6px}
+.news article p{margin:10px 0;line-height:1.6}
+.news article b{color:#102944}
+.news details{font-size:15px;color:#425472}
+#report{scroll-margin-top:16px}
+@media(max-width:760px){h1{font-size:12vw}.columns button{padding:11px 12px;margin-right:5px}.search{gap:4px}.search input{font-size:16px}.rating h3{font-size:26px}.rating span{font-size:15px}.columns{font-size:15px}.facts b{font-size:17px}.place{gap:6px}.place>div{min-width:0}.place a{overflow-wrap:anywhere}}

@@ -3,7 +3,7 @@ import {Footprints, ArrowUpRight, CircleParking, Printer} from 'lucide-react'
 
 function Place({item}) {
   return <div className="place">
-    <div><b>{item.label}</b><br/><a href={item.osm} target="_blank" rel="noreferrer">{item.name || 'Точка на карте'} ↗</a></div>
+    <div><b>{item.label}</b><br/><a href={item.map} target="_blank" rel="noreferrer">{item.name || 'Точка на карте'} ↗</a></div>
     <a className="walk" target="_blank" rel="noreferrer" href={item.route}>
       <span><Footprints size={16}/> {item.minutes ? item.minutes+' мин' : 'Маршрут'} <ArrowUpRight size={14}/></span>
       <small>{item.meters<10?'менее 10':Math.round(item.meters/10)*10} м по прямой</small>
@@ -28,7 +28,7 @@ export function Area({area}){
       <h3>{matches.length} из {keys.length} <span>за {limit} мин</span></h3>
       <input type="range" min="5" max="25" step="5" value={limit} aria-label="Минут пешком" onChange={e=>setLimit(+e.target.value)}/>
       <div>Магазин, парк, аптека и остановка</div>
-      <label><input type="checkbox" checked={family} onChange={()=>setFamily(!family)}/> Учесть школу и детский сад</label>
+      <label className="family"><input type="checkbox" role="switch" checked={family} onChange={()=>setFamily(!family)}/> Учесть школу и детский сад</label>
       {known.length<keys.length && <small>Нет маршрута или отметки для {keys.length-known.length} из выбранных категорий</small>}
     </div>
     <h3>Рядом с домом</h3>

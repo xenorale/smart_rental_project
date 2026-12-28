@@ -1,10 +1,16 @@
 import {test,expect} from '@playwright/test'
 test('проверка дома и отдельный запрос квартиры',async({page})=>{
   await page.route('**/api/evidence',route=>route.fulfill({json:{items:[],query:'Воронеж'}}))
+  await page.route('**/api/updates/**',route=>route.fulfill({json:{items:[],checks:[]}}))
   await page.goto('/')
   await page.getByLabel('Адрес').fill('Кольцовская 10')
   await page.getByRole('button',{name:'Кольцовская улица, 10',exact:true}).click()
   await expect(page.getByText('Рядом с домом')).toBeVisible()
+  await page.getByRole('button',{name:'Район',exact:true}).click()
+  await expect(page.getByText('Центральный район',{exact:true})).toBeVisible()
+  await expect(page.locator('.place a').first()).toHaveAttribute('href',/^https:\/\/yandex.ru\/maps/)
+  await expect(page.locator('.news')).toHaveCount(1)
+  await expect(page.getByText('Проверяем городские каналы и новости…')).toHaveCount(0)
   await page.getByText('Квартира',{exact:true}).first().click()
   await page.getByLabel('Квартира').fill('24')
   const req=page.waitForRequest('**/api/evidence')

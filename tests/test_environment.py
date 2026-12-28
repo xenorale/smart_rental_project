@@ -4,7 +4,8 @@ from unittest.mock import patch
 from ddgs.exceptions import TimeoutException
 
 from server.check import Check, area, evidence
-from server.discussions import comments
+from server.updates import exact, district_at, messages
+from server.check import house
 
 
 class EnvironmentTests(unittest.TestCase):
@@ -18,6 +19,12 @@ class EnvironmentTests(unittest.TestCase):
         self.assertIn("не успели", evidence(Check(index=4410))["reason"])
 
     def test_district(self):
-        page = '<div id="post-42"><meta itemprop="datePublished" content="2022-01-05"><div itemprop="text"><p>В Советском районе мне нравятся парки и скверы.</p></div>'
-        self.assertEqual(comments(page,"url","Советский")[0]["url"], "url#post-42")
-        self.assertEqual(comments(page,"url","Ленинский"), [])
+        for index in (17116,17119):
+            self.assertEqual(district_at(*house(index)[1:3]), "Коминтерновский")
+        self.assertFalse(exact("Невского, 48 с3", "Невского", "48"))
+        self.assertFalse(exact("Невского, 48/1", "Невского", "48"))
+        self.assertTrue(exact("Невского, 48 с3", "Невского", "48 с3"))
+
+    def test_messages(self):
+        page = 'data-post="test/4"><div class="js-message_text">Невского, 48</div><time datetime="2026-12-01T10:00">'
+        self.assertEqual(list(messages("test",page))[0][1], "https://t.me/test/4")
