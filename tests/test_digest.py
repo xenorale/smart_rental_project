@@ -8,6 +8,24 @@ from server.updates import candidates
 
 class DigestTest(TestCase):
     @patch("server.updates.read")
+    def test_district_changes(self, read):
+        read.return_value = ([
+            (date.today(),"a","В Ленинском районе благоустроили дворы и установили новый игровой комплекс"),
+            (date.today(),"b","На Ленинском проспекте отключили воду"),
+            (date.today(),"c","В городе отключили воду. В Ленинском районе будет снижено давление воды"),
+            (date.today(),"d","В Ленинском районе открыли новый сквер"),
+        ],"")
+        data = candidates("улица Станкевича, 45к1", "Ленинский", 180)
+        self.assertEqual(len(data["items"]),3)
+        groups = digest(data, {"0":"skip","1":"problem","2":"better"})
+        self.assertEqual([g["kind"] for g in groups],["better","plan","better"])
+        self.assertIn("давления",groups[1]["summary"])
+
+    def test_corpus(self):
+        from server.check import addresses
+        self.assertEqual(addresses("Станкевича 45K1")[0]["name"],"улица Станкевича, 45к1")
+
+    @patch("server.updates.read")
     def test_house_and_period(self, read):
         today = date.today()
         read.return_value = ([

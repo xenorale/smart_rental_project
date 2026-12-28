@@ -29,19 +29,24 @@ function Digest({index,district,days}) {
   if(data.error || data.unavailable)return <p>{data.unavailable?'Материалы найдены, но локальная модель не завершила разбор.':'Не удалось получить сводку.'} <button onClick={()=>retry(attempt+1)}>Повторить</button></p>
   const answered=data.checks.filter(c=>!c.error).length
   const groups=data.groups || []
+  const labels={better:'Что улучшилось',problem:'С чем столкнулись жители',repair:'Ремонт и восстановление',plan:'Что планировали'}
+  const checked=data.checks.reduce((sum,c)=>sum+c.count,0)
   return <div className="digest">
     <h4>{data.target}</h4>
+    <small>За {days} дней · проверено записей: {checked}. Доступна только часть архива.</small>
     {!answered?<p>Источники не ответили. Оценить ситуацию пока нельзя.</p>:!groups.length?
-      <p>За {days} дней сообщений о проблемах с жильём {district?'в этом районе':'по этому адресу'} не нашли. Проверены только доступные записи.</p>:<>
-      {groups.map(g=><article key={g.topic+g.summary}>
+      <p>{data.matched?'Нашли упоминания, но не смогли уверенно определить, что изменилось.':'Недостаточно данных для вывода об улучшениях или перебоях.'} {district?'Это не означает, что в районе ничего не происходило.':'Соседние дома и корпуса в сводку не входят.'}</p>:<>
+      {Object.entries(labels).map(([kind,label])=>groups.some(g=>g.kind===kind) && <section className="outcome" key={kind}>
+        <h5>{label}</h5>
+        {groups.filter(g=>g.kind===kind).map(g=><article key={g.topic+g.summary}>
         <b>{g.topic}</b><p>{g.summary}</p>
         <small>Публикации · {[...new Set(g.sources.map(i=>i.date.slice(5).split('-').reverse().join('.')))].join(', ')}</small>
-      </article>)}
+      </article>)}</section>)}
       <small>Даты публикаций. Несколько сообщений могут касаться одного события.</small>
     </>}
     <details><summary>Как проверили · {answered} из {data.checks.length} источников</summary>
       <p>Доступные записи за выбранный период. Полнота архива не гарантирована. {data.model && 'Классификация · '+data.model}</p>
-      {data.checks.map(c=><div key={c.name}>{c.name} · {c.error||c.count}</div>)}
+      {data.checks.map(c=><div key={c.name}>{c.name} · {c.error||[c.count,c.oldest && " · с "+c.oldest].join("")}</div>)}
       {groups.flatMap(g=>g.sources.map(i=><p key={i.url}><a href={i.url} target="_blank" rel="noreferrer">{i.date} · {i.source} ↗</a><br/>{i.text}</p>))}
     </details>
   </div>

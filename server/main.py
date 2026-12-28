@@ -226,7 +226,7 @@ async def housing_digest(index: int, district: str = "", days: int = 180):
         raise HTTPException(422, "Неизвестный район")
     data = await asyncio.to_thread(candidates, house(index)[0], district, days)
     rows = data["items"]
-    result = {"target":data["target"], "checks":data["checks"], "groups":[]}
+    result = {"target":data["target"], "checks":data["checks"], "groups":[], "matched":len(rows)}
     if not rows:
         return result
     key = ("digest", data["target"], tuple((r["url"],r["text"]) for r in rows))

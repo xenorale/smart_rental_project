@@ -14,7 +14,10 @@ from shapely.geometry import Point, shape
 
 from .routing import DATA
 
-CHANNELS = {"rvkvoronezh": "Росводоканал", "moeonline": "МОЁ! Online",
+CHANNELS = {"adm_vrn":"Администрация Воронежа", "dor_vrn":"Дорожное хозяйство",
+            "vkursevrn":"В курсе Воронеж", "vestivrnru":"Вести Воронеж",
+            "gusev_36":"Губернатор области", "len_vrn":"Управа Ленинского района",
+            "rvkvoronezh": "Росводоканал", "moeonline": "МОЁ! Online",
             "typicalvoronezh": "Типичный Воронеж", "bloknot_vrn": "Блокнот Воронеж"}
 FEEDS = {"https://moe-online.ru/rss": "МОЁ! RSS", "https://riavrn.ru/rss/": "РИА Воронеж"}
 pool = ThreadPoolExecutor(max_workers=8)
@@ -52,10 +55,10 @@ def news(page):
 
 
 @lru_cache(maxsize=160)
-def read(source, term, period):
+def read(source, term, period, before=""):
     try:
         if source in CHANNELS:
-            res = httpx.get("https://t.me/s/"+source, params={"q":term}, timeout=7)
+            res = httpx.get("https://t.me/s/"+source, params={"q":term, **({"before":before} if before else {})}, timeout=6)
         else:
             res = httpx.get(source, timeout=7, follow_redirects=True)
         res.raise_for_status()
@@ -69,17 +72,40 @@ def read(source, term, period):
         return [], "ошибка подключения или формата"
 
 
+def archive(source, term, days):
+    period = int(time.time()/900)
+    found = {}
+    before = ""
+    for _ in range(3):
+        rows, error = read(source, term, period, before)
+        if error or not rows:
+            return list(found.values()), error if not found else ""
+        for row in rows:
+            found[row[1]] = row
+        if source in FEEDS or (date.today()-min(row[0] for row in rows)).days >= days:
+            break
+        cursor = rows[0][1].rsplit("/",1)[-1]
+        if cursor == before or not cursor.isdigit():
+            break
+        before = cursor
+    return list(found.values()), ""
+
+
 def exact(text, street, number):
+    text = re.sub(r"(?<=\d)\s*(?:корпус|корп\.?|[kк])\s*(?=\d)", "к", text, flags=re.I)
     pattern = re.escape(street)+r"(?:\s+улица)?[ ,]*(?:д(?:ом)?\.?\s*)?"+re.escape(number)
     return re.search(r"(?<!\w)"+pattern+r"(?![\w/]|[\s,]+(?:с|стр\.?|к|корп\.?)\s*\d)",text,re.I)
 
 
 TOPICS = {
-    "Вода": r"без (?:холодной |горячей )?воды|водоснабж|водовод|подач[ауи] (?:холодной |горячей )?воды|отключ\w* (?:холодную |горячую )?вод[уы]|прорыв труб",
+    "Вода": r"отключени\w* (?:холодной |горячей )?воды|качество воды|отключили воду|без (?:холодной |горячей )?воды|водоснабж|водовод|подач[ауи] (?:холодной |горячей )?воды|отключ\w* (?:холодную |горячую )?вод[уы]|прорыв труб",
     "Отопление": r"отоплени|теплоснабж|теплотрасс|холодные батареи",
     "Электричество": r"без света|электроснабж|отключ\w* (?:свет|электрич)|без электрич",
     "Состояние дома": r"протечк|затопило|теч[её]т крыша|плесен|капремонт|ремонт подъезд|лифт\w* (?:не работа|слома)",
-    "Двор и уборка": r"антисанитари|вывоз\w* мусор|мусор\w* (?:не вывоз|во дворе)|благоустройств|уборк\w* снег|снег очищ|детск\w+ площадк",
+    "Двор и уборка": r"антисанитари|вывоз\w* мусор|мусор\w* (?:не вывоз|во дворе)|благоустро\w+|игров\w+ комплекс|озеленени|высадили дерев|обновили двор|уборк\w* снег|снег очищ|детск\w+ площадк",
+    "Улицы и транспорт": r"отремонтир\w* (?:тротуар|дорог|останов)|нов\w+ (?:маршрут|остановк|светофор)|уличн\w+ освещен|велодорож|ремонт дорог|пешеходн\w+ переход",
+    "Отдых и спорт": r"(?:открыли|обновили|отремонтировали|обустроили|появился|появилась) .{0,35}(?:парк\b|сквер|спортплощадк|спортивн\w+ комплекс|каток|бассейн)|бесплатн\w+ (?:заняти|тренировк|концерт)",
+    "Образование и здоровье": r"(?:открыли|построили|отремонтировали|открылась|появилась) .{0,35}(?:школ|поликлиник|детск\w+ сад|амбулатори)",
     "Шум и воздух": r"жал\w+ на (?:шум|запах)|неприятн\w* запах|зловони|шум по ночам",
     "Парковка": r"платн\w+ парковк|парковочн\w+ мест",
 }
@@ -91,18 +117,21 @@ def candidates(name, district, days):
     number = re.sub(r"\s+(?:с|стр\.?)\s*\d+$", "", number, flags=re.I)
     term = district[:-2] if district else street.split()[-1]
     sources = CHANNELS | FEEDS
-    jobs = {k:pool.submit(read,k,term if k in CHANNELS else "",int(time.time()/900)) for k in sources}
+    jobs = {k:pool.submit(archive,k,(term+"ом районе" if district else term) if k in CHANNELS else "",days) for k in sources}
     items, checks, seen = [], [], set()
     for key, job in jobs.items():
         rows, error = job.result()
         recent = [r for r in rows if 0 <= (date.today()-r[0]).days < days]
-        checks.append({"name": sources[key], "count":len(recent), "error":error})
+        checks.append({"name": sources[key], "count":len(recent), "error":error,
+                       "oldest":min((r[0].isoformat() for r in recent),default="")})
         for stamp, url, text in recent:
-            match = (re.search(r"\b"+re.escape(term)+r"\w*\s+район\w*", text, re.I)
+            match = (re.search(r"\b"+re.escape(term)+r"\w*\s+район(?:а|е|у|ом|ах|ы|ов)?\b", text, re.I)
                      if district else exact(text,street,number))
             if not match:
                 continue
-            excerpt = text[max(0,match.start()-150):match.end()+170]
+            excerpt = text[max(0,match.start()-140):match.end()+250]
+            if district and match.start()>160:
+                excerpt = text[:105]+" … "+excerpt
             if re.search(r"\b(?:дтп|сбил[аи]?|погиб\w*|наехал\w*|столкновени\w*)\b",excerpt,re.I):
                 continue
             topic = next((t for t, pattern in TOPICS.items() if re.search(pattern,excerpt,re.I)),None)

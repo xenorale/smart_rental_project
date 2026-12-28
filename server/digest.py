@@ -35,12 +35,21 @@ async def classify(items, target, endpoint, model):
 
 
 def describe(topic, tag, text):
+    if tag == "better":
+        if "благоустроили" in text and "двор" in text:
+            return "Благоустроили дворы" + (" и установили игровой комплекс" if "установили новый игровой комплекс" in text else "")
+        if "отремонтировали" in text:
+            return "Сообщили о завершённом ремонте"
+        if "открыли" in text or "открылась" in text:
+            return "Сообщили об открытии нового объекта"
     if topic == "Вода":
+        if re.search("будет (?:понижено|снижено) давление",text):
+            return "Предупреждали о снижении давления воды"
         if tag == "plan" and re.search("без (?:холодной )?воды|подачу .*воды ограничат",text):
             return "Предупреждали о временном отключении или ограничении подачи воды"
         if re.search("помешали ремонту водовода",text):
             return "Ремонту водовода мешали припаркованные машины" if "припаркован" in text else "Возникли сложности с ремонтом водовода"
-        if tag == "problem" and re.search("отключение воды|без воды|подача .*воды .*прекращена",text):
+        if tag == "problem" and re.search("отключение воды|отключили воду|без холодной воды|без воды|подача .*воды .*прекращена",text):
             return "Сообщали о перебоях с водой"
     if topic == "Состояние дома" and "плесень" in text and "крысы" in text:
         return "Жители одного из домов жаловались на крыс и плесень"
@@ -53,16 +62,20 @@ def digest(data, decisions):
     groups = defaultdict(list)
     for n,item in enumerate(data["items"]):
         tag = decisions.get(str(n))
+        text = item["text"].lower()
+        if re.search("благоустроили|отремонтировали|обустроили|высадили дерев|открыли нов|установили нов",text) and not re.search(r"\bне (?:благоустроили|отремонтировали|обустроили|открыли|установили)",text):
+            tag = "better"
+        if item["topic"] == "Вода" and re.search("остались без воды|остался без холодной воды|отключили воду",text):
+            tag = "problem"
         if tag not in LABELS:
             continue
-        text = item["text"].lower()
-        if re.search(r"останутся|отключат|ограничат|предстоит|запланир|будут отключ",text):
+        if re.search(r"останутся|отключат|ограничат|предстоит|запланир|будут отключ|будет (?:понижено|снижено) давление",text):
             tag = "plan"
-        elif tag=="better" and not re.search("открыли|обустроили|очища|благоустроили|обновили|установили",text):
+        elif tag=="better" and not re.search("открыли|открылась|появил|построили|обустроили|очища|благоустроили|обновили|установили|высадили|отремонтировали|бесплатн",text):
             tag = "skip"
         elif tag=="repair" and not re.search("ремонт|устрани|восстанов|почини",text):
             tag = "skip"
         if tag in LABELS:
-            groups[item["topic"],describe(item["topic"],tag,text)].append(item)
-    return [{"topic":topic,"summary":summary,"sources":rows}
-            for (topic,summary),rows in groups.items()]
+            groups[tag,item["topic"],describe(item["topic"],tag,text)].append(item)
+    return [{"kind":tag,"topic":topic,"summary":summary,"sources":rows}
+            for (tag,topic,summary),rows in groups.items()]

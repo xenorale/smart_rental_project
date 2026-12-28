@@ -19,6 +19,7 @@ router = APIRouter()
 
 @router.get("/api/addresses")
 def addresses(q: str = Query(min_length=2, max_length=100)):
+    q = re.sub(r"(?<=\d)\s*(?:корпус|корп\.?|[kк])\s*(?=\d)", "к", q, flags=re.I)
     tokens = [w for w in words(q) if w not in {"воронеж", "ул", "улица", "д", "дом", "г"}]
     if not tokens:
         return []

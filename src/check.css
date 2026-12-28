@@ -122,6 +122,7 @@ h2{font-size:clamp(28px,3.3vw,54px);overflow-wrap:anywhere}
 #report{scroll-margin-top:16px}
 @media(max-width:760px){h1{font-size:12vw}.columns button{padding:11px 12px;margin-right:5px}.search{gap:4px}.search input{font-size:16px}.rating h3{font-size:26px}.rating span{font-size:15px}.columns{font-size:15px}.facts b{font-size:17px}.place{gap:6px}.place>div{min-width:0}.place a{overflow-wrap:anywhere}}
 
+.outcome{padding:16px 0 0}.outcome h5{font-size:18px;margin:0 0 8px;color:#234667}
 .digest{padding:22px 0;border-top:1px solid #dfe5ec}
 .digest h4{margin-bottom:16px}
 .digest article{padding:14px 0}

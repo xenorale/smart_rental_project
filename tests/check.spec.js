@@ -1,12 +1,13 @@
 import {test,expect} from '@playwright/test'
 test('проверка дома и отдельный запрос квартиры',async({page})=>{
   await page.route('**/api/evidence',route=>route.fulfill({json:{items:[],query:'Воронеж'}}))
-  await page.route('**/api/updates/**',route=>route.fulfill({json:{target:new URL(route.request().url()).searchParams.get('district')+' район',groups:[],checks:[]}}))
+  await page.route('**/api/updates/**',route=>route.fulfill({json:{target:new URL(route.request().url()).searchParams.get('district')+' район',groups:[{kind:'better',topic:'Двор',summary:'Обновили площадку',sources:[{url:'https://example.org/',date:'2026-12-02'}]}],checks:[{name:'Тест',count:1}]}}))
   await page.goto('/')
   await page.getByLabel('Адрес').fill('Кольцовская 10')
   await page.getByRole('button',{name:'Кольцовская улица, 10',exact:true}).click()
   await expect(page.getByText('Рядом с домом')).toBeVisible()
   await expect(page.locator('.digest')).toHaveCount(1)
+  await expect(page.getByText('Что улучшилось')).toBeVisible()
   await expect(page.locator('.news')).not.toContainText('Центральный район')
   await page.getByRole('button',{name:'180 дней'}).click()
   await expect(page.getByRole('button',{name:'180 дней'})).toHaveAttribute('aria-pressed','true')
