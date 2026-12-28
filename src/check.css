@@ -1,0 +1,50 @@
+*{box-sizing:border-box}
+body{margin:0 auto;width:95%;max-width:1680px;background:#f8f8f4;color:#171915;font:500 16px/1.5 'Manrope Variable',sans-serif}
+button,input,textarea,select{font:inherit;color:inherit;border:0;border-radius:12px;padding:12px 16px}
+button,summary,select{cursor:pointer}
+a{color:inherit;text-underline-offset:4px}
+button,header,header a,header span,footer,.search,.topics summary{display:flex;align-items:center;gap:10px}
+header,footer{height:84px;gap:38px;padding:0 2%;font-weight:650;font-size:15px}
+header a,footer a{text-decoration:none}
+header span,footer a{margin-left:auto}
+.logo{margin-right:auto;font-size:32px;letter-spacing:-2px;font-weight:850}
+.hero{background:linear-gradient(90deg,#02163273,transparent 77%),url('/house.png') center/cover;border-radius:28px;color:white;padding:clamp(70px,7vw,125px) 6% 6%;position:relative}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(78px,8.4vw,145px);line-height:1.01;font-weight:550;letter-spacing:-.052em}
+em{font-style:normal;color:#dafa57}
+.hero p{margin:28px 0;font-size:clamp(17px,1.45vw,24px);line-height:1.35}
+.search{width:min(610px,100%);background:white;color:#171915;position:relative;border-radius:18px;padding:7px 7px 7px 20px}
+.search input{flex:1;padding:12px 0;min-width:0}
+.search button,button[aria-pressed=true]{background:#dafa57;font-weight:700}
+.search button{padding:16px 21px}
+button:hover{filter:brightness(.93)}
+.options{position:absolute;top:105%;left:0;width:100%;background:white;border-radius:16px;box-shadow:0 8px 25px #0002;padding:6px;max-height:225px;overflow:auto;z-index:2}
+.options button{background:white;width:100%;text-align:left;padding:10px}
+.example{background:transparent;font-size:14px;padding:14px 0 0;gap:5px}
+section{padding:60px 2%}
+h2{font-size:clamp(34px,4vw,72px);line-height:1.1;letter-spacing:-.06em;font-weight:600;margin-bottom:26px}
+.topics,.columns{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.topics details{background:linear-gradient(#0008,#0002),url('/photos/1.jpg') center/cover;color:white;min-height:260px;padding:24px;border-radius:20px}
+.topics details:nth-child(2){background-image:linear-gradient(#0008,#0002),url('/house.png');background-position:right}
+.topics details:last-child{background:#dafa57;color:#171915}
+.topics summary{font-size:clamp(24px,2.4vw,42px);letter-spacing:-.05em}
+.topics small{font-size:14px;letter-spacing:0}
+.topics svg{margin-left:auto}
+.topics details[open] svg{transform:rotate(45deg)}
+.topics details[open]:not(:last-child){background:#173651}
+section p{margin:16px 0;max-width:68ch;overflow-wrap:anywhere}
+.columns{grid-template-columns:3fr 2fr;margin-top:30px;gap:6%}
+.columns button{display:inline-flex;margin:5px 5px 5px 0}
+h3{margin:20px 0 10px;font-size:24px;letter-spacing:-.04em}
+aside{background:white;border-radius:18px;padding:10px 24px 28px}
+textarea{width:100%;min-height:130px;margin-top:12px}
+#faq details,footer{border-top:1px solid #ccc;padding-block:20px}
+summary{font-weight:650}
+@media(max-width:760px){
+body{width:94%}header{height:68px;gap:10px}header a:not(.logo){display:none}
+.hero{padding:85px 5% 48px;background-position:42%;border-radius:20px;background-image:linear-gradient(#02163244,#021632aa),url('/house.png')}
+h1{font-size:16vw}.hero p{font-size:16px}
+.search{padding:5px;font-size:14px;gap:4px}.search>svg,.search button svg{display:none}.search button{padding:14px 10px}.search input{padding-left:7px}
+.topics,.columns{grid-template-columns:1fr;gap:14px}.topics details{min-height:145px}section{padding:36px 2%}
+.columns button{font-size:14px;padding:12px}
+}

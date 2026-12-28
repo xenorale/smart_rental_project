@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('квартиры фильтруются сразу, комнаты выбираются вместе', async ({ page }) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto('/');
+  await page.goto('/?catalog');
   const list = page.getByRole('region', { name: 'Результаты поиска' });
   await expect(list.getByText('25 вариантов по вашим условиям')).toBeVisible();
   await page.getByRole('button', { name: 'Комнат: 3' }).click();
@@ -31,7 +31,7 @@ test('квартиры фильтруются сразу, комнаты выб�
 });
 
 test('Кольцовская и Галерея дают результат, замена на Арену даёт пустую выдачу', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?catalog');
   await page.getByRole('button', { name: 'Попробовать пример' }).click();
   const home = page.getByRole('button', { name: 'Открыть квартиру: Кольцовская, 35А' });
   await expect(home).toBeVisible();
@@ -49,7 +49,7 @@ test('Кольцовская и Галерея дают результат, за
 });
 
 test('можно выбрать адрес, видимую область карты и снять ограничение', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?catalog');
   await page.getByRole('button', { name: 'Искать в этой области' }).click();
   await expect(page.getByText('Выбрана область карты')).toBeVisible();
   await page.getByRole('button', { name: 'Убрать область карты' }).click();
@@ -67,13 +67,13 @@ test('можно выбрать адрес, видимую область кар
 
 test('на мобильном экран помещается по ширине', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
+  await page.goto('/?catalog');
   await expect(page.locator('.listing-card').first()).toBeAttached();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
 test('в карточке есть квартира, дом и район, модель выдаёт цитаты', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?catalog');
   await page.getByRole('button', { name: 'Открыть квартиру: Проспект Революции, 9А' }).click();
   await expect(page.getByText('Комиссия', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Район', exact: true }).click();

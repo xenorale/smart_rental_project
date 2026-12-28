@@ -30,7 +30,7 @@ if (-not (Test-Path $python)) {
     python -m venv .venv
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
-& $python -c 'import fastapi, uvicorn, shapely, httpx'
+& $python -c 'import fastapi, uvicorn, shapely, httpx, ddgs'
 if ($LASTEXITCODE -ne 0) {
     & $python -m pip install -r requirements.txt
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

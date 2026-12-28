@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from .check import router
 from .catalog import IMPORTED, PLACES, all_homes
 from .fetcher import FetchError, import_cian_offers, run_cian_fetch
 from .live_routes import YANDEX_KEY
@@ -212,6 +213,19 @@ async def place_reviews_endpoint(
             except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
                 pass
     return data
+
+
+app.include_router(router)
+
+
+@app.post("/api/analyse")
+async def analyse(reviews: list[str]):
+    if not 1 <= len(reviews) <= 6 or any(not r.strip() or len(r) > 450 for r in reviews):
+        raise HTTPException(422, "Можно передать до шести фрагментов по 450 символов")
+    try:
+        return await ollama_pros_cons(reviews)
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError, IndexError):
+        raise HTTPException(503, "Модель не смогла выделить точные цитаты. Проверьте исходные тексты")
 
 
 if (ROOT / "dist").is_dir():

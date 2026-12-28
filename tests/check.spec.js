@@ -1,0 +1,15 @@
+import {test,expect} from '@playwright/test'
+test('проверка дома и отдельный запрос квартиры',async({page})=>{
+  await page.route('**/api/evidence',route=>route.fulfill({json:{items:[],query:'Воронеж'}}))
+  await page.goto('/')
+  await page.getByLabel('Адрес').fill('Кольцовская 10')
+  await page.getByRole('button',{name:'Кольцовская улица, 10',exact:true}).click()
+  await expect(page.getByText('Рядом с домом')).toBeVisible()
+  await page.getByText('Квартира',{exact:true}).first().click()
+  await page.getByLabel('Квартира').fill('24')
+  const req=page.waitForRequest('**/api/evidence')
+  await page.getByText('Искать по квартире').click()
+  expect((await req).postDataJSON().flat).toBe('24')
+  await page.setViewportSize({width:390,height:844})
+  expect(await page.evaluate(()=>document.body.scrollWidth)).toBeLessThanOrEqual(390)
+})
