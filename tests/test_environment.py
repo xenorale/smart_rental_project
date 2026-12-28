@@ -9,6 +9,15 @@ from server.check import house
 
 
 class EnvironmentTests(unittest.TestCase):
+    def test_nevskogo_services(self):
+        places = {p["kind"]:p for p in area(17119)["places"]}
+        for kind, title in [("school","Школа № 1"),("kindergarten","№118"),
+                            ("clinic","поликлиника № 4"),("hospital","БСМП"),("pharmacy","Фармия")]:
+            self.assertIn(title, places[kind]["name"])
+        self.assertIn("53316344122",places["pharmacy"]["map"])
+        self.assertTrue(any(p["name"]=="36,6" for p in places["pharmacy"]["alternatives"]))
+        self.assertTrue(all(p["name"]!="Прогимназия № 2" for p in places["school"]["alternatives"]))
+
     def test_nearby(self):
         from server.updates import nearby_matcher
         match = nearby_matcher(house(26398)[1:3])

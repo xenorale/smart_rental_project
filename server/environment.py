@@ -18,7 +18,7 @@ LABELS = {"stop": "Остановка", "shop": "Продукты", "park": "П�
 @lru_cache(maxsize=1)
 def services():
     with gzip.open(DATA / "services.json.gz", "rt", encoding="utf8") as file:
-        return amenities() + json.load(file)
+        return amenities() + json.load(file) + json.loads((DATA / "farmiya.json").read_text(encoding="utf8"))
 
 
 @lru_cache(maxsize=1)
@@ -48,32 +48,54 @@ def surroundings(lat, lon):
     closest = {}
     lots = []
     for kind, name, y, x, osm_type, osm_id in services():
-        if kind == "school" and re.search("искусств|музыкальн|спортивн|художественн|сдюш|дюсш|автошкол", name, re.I):
-            continue
-        if kind == "kindergarten" and "развивающий центр" in name.lower():
-            continue
         distance = math.hypot((lat-y)*111190, (lon-x)*69000)
-        if distance > (500 if kind in {"paid","free","parking"} else 1500):
-            continue
         lot = kind in {"paid","free","parking"}
-        if kind in closest and closest[kind]["meters"] <= distance:
+        if distance > (500 if lot else 1500):
             continue
+        title = name.lower()
+        if kind == "school":
+            if not re.search(r"\b(школа|сош|оош|лицей|гимназия|сш)\b",title) or re.search(
+                "искусств|музыкальн|спортивн|художественн|интернат|домашн|языков|танц|дошкольн",title):
+                continue
+        if kind == "kindergarten" and not re.search(r"детский сад|детсад|доу\b|ясли|дошкольное отделение",title):
+            continue
+        if kind in {"clinic","hospital"}:
+            if re.search("военн|ведомствен|стомат|нарколог|психиатр|ветеринар|туберкул|экспертиз|стационар",title):
+                continue
+            if re.search(r"\b(поликлиника|вгкп|гкп|вгп)\b",title):
+                kind = "clinic"
+            elif re.search(r"\b(больница|бсмп|вгкб|гкб|одкб)\b",title):
+                kind = "hospital"
+            else:
+                continue
         seconds = graph.time_from(y, x, "walk", times)
         item = dict(kind=kind, point=[y,x], label=LABELS[kind], name=name, meters=round(distance, 1),
                              minutes=max(1, math.ceil(seconds/60)) if seconds is not None else None,
                              route=f"https://yandex.ru/maps/?rtext={lat},{lon}~{y},{x}&rtt=pd",
                              map=f"https://yandex.ru/maps/193/voronezh/?ll={x},{y}&z=18&pt={x},{y},pm2rdm")
+        if osm_type == "farmiya":
+            item["map"] = f"https://yandex.ru/maps/org/{osm_id}/"
+            item["source"] = "https://farmiya.ru/pharmacies/voronezh"
         if lot:
             item["parking"] = parking_info(f"{osm_type}/{osm_id}",y,x)
             lots.append(item)
         else:
-            closest[kind] = item
+            closest.setdefault(kind,[]).append((item["minutes"] or math.inf,distance,item))
     lots.sort(key=lambda p:p["meters"])
     shown = lots[:6]
     for item in lots[6:]:
         if not any(p["kind"] == item["kind"] for p in shown):
             shown.append(item)
-    return [closest[k] for k in LABELS if k in closest] + shown
+    result = []
+    for kind in LABELS:
+        if kind not in closest:
+            continue
+        ranked = sorted(closest[kind],key=lambda row:row[:2])
+        best = ranked[0][2]
+        if kind in {"school","kindergarten","clinic","hospital","pharmacy"}:
+            best["alternatives"] = [row[2] for row in ranked[1:3]]
+        result.append(best)
+    return result + shown
 
 
 BASE = "https://voronezh.domdata.ru"

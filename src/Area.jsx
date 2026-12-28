@@ -4,14 +4,19 @@ import React,{useState} from 'react'
 import {Footprints, ArrowUpRight, CircleParking, Printer} from 'lucide-react'
 
 function Place({item}) {
-  return <div className="place">
+  return <><div className="place">
     <div><b>{item.label}</b><br/><a href={item.map} target="_blank" rel="noreferrer">{item.name || 'Показать на карте'} ↗</a>
+      {item.source && <div className="access"><a href={item.source} target="_blank" rel="noreferrer">Справочник сети ↗</a> · до дома, вход не уточнён</div>}
       {item.parking && <div className="access">{item.parking.access}<br/>{item.parking.barrier} · <a href={item.parking.source} target="_blank" rel="noreferrer">OSM ↗</a></div>}</div>
     <a className="walk" target="_blank" rel="noreferrer" href={item.route}>
       <span><Footprints size={16}/> {item.minutes ? '~'+item.minutes+' мин' : 'Маршрут'} <ArrowUpRight size={14}/></span>
       <small>{item.meters<10?'менее 10':Math.round(item.meters/10)*10} м по прямой</small>
     </a>
   </div>
+    {!!item.alternatives?.length && <details className="variants"><summary>Другие варианты · {item.alternatives.length}</summary>
+      {item.alternatives.map(p=><Place key={p.map} item={p}/>)}
+    </details>}
+  </>
 }
 
 export function Area({area,prefs,setPrefs}){
@@ -44,7 +49,7 @@ export function Area({area,prefs,setPrefs}){
     </div>
     {area.center && <Neighborhood area={area} limit={limit}/>}
     <h3>Рядом с домом</h3>
-    <small>Пешком от точки дома до отметки объекта при 4,8 км/ч. Входы и ожидание на переходах не учтены. Нажмите на время, чтобы проверить маршрут в Яндекс Картах.</small>
+    <small>Среди точек до 1,5 км выбираем кратчайшее время пешком, при равенстве минут сравниваем расстояние. Для школ, садов и медицины проверяем название. Прикрепление и приём по ОМС не проверены. Расчёт от точки дома до отметки объекта при 4,8 км/ч. Входы и ожидание на переходах не учтены. Нажмите на время, чтобы проверить маршрут в Яндекс Картах.</small>
     <h4>До {limit} мин пешком</h4>
     {places.filter(within).map(p=><Place key={p.kind} item={p}/>)}
     {!places.some(within) && <p>Нет подходящих маршрутов</p>}

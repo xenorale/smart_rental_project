@@ -203,3 +203,6 @@ h2{font-size:clamp(28px,3.3vw,54px);overflow-wrap:anywhere}
   .compare th button{overflow-wrap:anywhere;width:100%}
   .compare .fits{padding:4px}
 }
+
+#report .variants{padding:0 0 12px 12px;margin:0 0 10px;border-left:2px solid #dae2eb}
+#report .variants summary{font-size:14px;color:#405675;font-weight:500}
