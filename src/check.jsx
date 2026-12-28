@@ -68,8 +68,7 @@ function Evidence({index, flat, district}) {
     request('evidence',{index,flat,district}).then(data=>{
       if(!active)return
       setResults(data)
-      
-    }).catch(()=>setResults({failed:true,items:[]}))
+    }).catch(()=>{if(active)setResults({failed:true,items:[]})})
     return ()=>{active=false}
   },[attempt])
   if(!results)return <p role="status">Ищем упоминания в сети…</p>
@@ -87,7 +86,7 @@ function Evidence({index, flat, district}) {
     <details><summary>Добавить отзывы для локального разбора</summary>
       <textarea aria-label="Отзывы" placeholder="По одному отзыву на строку, до 6 строк по 450 знаков" value={extra} onChange={e=>setExtra(e.target.value)}/>
       <button disabled={!extra.trim() || extra.trim().split('\n').length>6 || extra.split('\n').some(s=>s.length>450) || summary==='Идёт локальный разбор…'} onClick={()=>{
-        const items=extra.trim().split('\n').filter(s=>s.trim()).map(text=>({text}))
+        const items=extra.trim().split('\n').filter(s=>s.trim()).map(text=>({text:text.trim()}))
         setResults({items,manual:true})
         analyse(items)
       }}>Разобрать только мои тексты</button>
@@ -137,7 +136,7 @@ function Report({address}) {
         {tab==='Район' && (district?<Digest key={district+days} index={address.id} district={district} days={days}/>:area && <select aria-label="Район" value="" onChange={e=>setDistrict(e.target.value)}><option value="">Выберите район</option>{area.districts?.map(d=><option key={d}>{d}</option>)}</select>)}
         <button aria-expanded={more} onClick={()=>setMore(!more)}>{more?'Скрыть отзывы':'Поиск отзывов и ручной разбор'}</button>
       </div>}
-      {(tab==='Квартира'?unit:more) && <Evidence key={tab+unit+district} index={address.id} flat={tab==='Квартира'?unit:''} district={tab==='Район'?district:''}/>}
+      {(tab==='Квартира'?unit:more) && <Evidence key={tab==='Квартира'?tab+unit:tab==='Район'?tab+district:tab} index={address.id} flat={tab==='Квартира'?unit:''} district={tab==='Район'?district:''}/>}
       <Visit data={passport}/>
     </div><Area area={area}/></div>
   </section>

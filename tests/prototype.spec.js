@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './browser.js';
 
 test('квартиры фильтруются сразу, комнаты выбираются вместе', async ({ page }) => {
   const errors = [];

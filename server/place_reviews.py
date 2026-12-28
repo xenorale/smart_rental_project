@@ -34,10 +34,13 @@ def place_reviews(address):
         return existing
     if not SCRIPT.exists():
         raise PlaceReviewsError("Скрипт отзывов не найден в scripts/yandex-reviews.cjs")
-    completed = subprocess.run(
-        ["node", str(SCRIPT), address],
-        capture_output=True, encoding="utf-8", errors="replace", timeout=240, cwd=ROOT,
-    )
+    try:
+        completed = subprocess.run(
+            ["node", str(SCRIPT), address],
+            capture_output=True, encoding="utf-8", errors="replace", timeout=240, cwd=ROOT,
+        )
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        raise PlaceReviewsError("Сборщик отзывов недоступен или не успел ответить") from exc
     try:
         payload = json.loads(completed.stdout.strip().splitlines()[-1])
     except (json.JSONDecodeError, IndexError):

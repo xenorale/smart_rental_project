@@ -136,7 +136,7 @@ def run_cian_fetch(pages=1):
             ["node", str(SCRIPT), f"--pages={pages}"],
             capture_output=True, encoding="utf-8", errors="replace", timeout=300, cwd=ROOT,
         )
-    except subprocess.TimeoutExpired:
+    except (subprocess.TimeoutExpired, OSError):
         raise FetchError("Сборщик не успел ответить — Cian может быть занят, повторите позже") from None
     try:
         payload = json.loads(completed.stdout.strip().splitlines()[-1])

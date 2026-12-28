@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test'
+import {test,expect} from './browser.js'
 test('проверка дома и отдельный запрос квартиры',async({page})=>{
   await page.route('**/api/evidence',route=>route.fulfill({json:{items:[],query:'Воронеж'}}))
   await page.route('**/api/updates/**',route=>route.fulfill({json:{target:new URL(route.request().url()).searchParams.get('district')+' район',groups:[{kind:'better',topic:'Двор',summary:'Обновили площадку',sources:[{url:'https://example.org/',date:'2026-12-02'}]}],checks:[{name:'Тест',count:1}]}}))

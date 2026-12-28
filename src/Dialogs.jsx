@@ -212,7 +212,7 @@ function PlaceReviews({ address }) {
   return <section className="review-section place-reviews" aria-label="Район вокруг дома">
     <h3><MapPin size={19} /> Что рядом с домом</h3>
     <p>Организации рядом с адресом и их рейтинги на Яндекс Картах — косвенный показатель удобства района.
-      Публичных отзывов о конкретных домах нет (2ГИС блокирует ботов), поэтому показываем живые данные о окружении.</p>
+      Отзывы относятся к организациям, а не к самому дому.</p>
     {!data && <button type="button" className="secondary-button" onClick={collect} disabled={pending}>
       {pending ? 'Открываем Яндекс Карты…' : 'Показать окружение'} <ArrowUpRight size={16} />
     </button>}

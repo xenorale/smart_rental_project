@@ -77,11 +77,14 @@ $env:RENTAL_YANDEX_KEY = Read-Host 'Ключ Яндекс Карт' -MaskInput
 React и Leaflet отвечают за экран и карту. FastAPI считает маршруты и доставляет данные. Qwen2.5 1.5B работает локально на CPU с четырьмя потоками и выгружается после ответа
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests -p 'test_*.py'
+.\.venv\Scripts\python.exe -m pip install -r requirements-test.txt
+.\.venv\Scripts\python.exe -m coverage run --branch --source=server,scripts -m unittest discover -s tests
+.\.venv\Scripts\python.exe -m coverage report --fail-under=70
 npm test
+npm run coverage
 ```
 
-Для браузерных тестов запусти собранный сайт. Playwright на Windows использует установленный Chrome. Чтобы прогнать запрос к локальной модели, выставь `RENTAL_TEST_MODEL=1`
+Для браузерных тестов запусти собранный сайт на порту 8787. Для замера покрытия интерфейса нужен свободный порт 5198. В расчёт входят все модули src и два внешних сборщика из scripts с нулевым покрытием. Тесты не запускают сборщики на живых площадках. Порог JavaScript по строкам и ветвям равен 70%, у Python порог применяется к общей метрике coverage.py. Playwright на Windows использует установленный Chrome. Чтобы прогнать запрос к локальной модели, выставь `RENTAL_TEST_MODEL=1`
 
 ## Данные
 

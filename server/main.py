@@ -127,7 +127,7 @@ def verified_quotes(payload, reviews):
     for key in result:
         for item in payload.get(key, [])[:3]:
             source, quote = item["source"], normalize(item["quote"])
-            if 1 <= source <= len(reviews) and len(quote) >= 8 and quote in normalized_reviews[source - 1] and source not in seen:
+            if type(source) is int and 1 <= source <= len(reviews) and len(quote) >= 8 and quote in normalized_reviews[source - 1] and source not in seen:
                 result[key].append({"source": source, "quote": quote})
                 seen.add(source)
     return result
@@ -204,7 +204,7 @@ async def place_reviews_endpoint(
 ):
     """Отзывы о месте из Яндекс Карт: координаты адреса и организации рядом."""
     try:
-        data = await asyncio.to_thread(place_reviews, address)
+        data = (await asyncio.to_thread(place_reviews, address)).copy()
     except PlaceReviewsError as error:
         raise HTTPException(502, str(error)) from error
     data["summary"] = None
@@ -229,7 +229,7 @@ async def housing_digest(index: int, district: str = "", days: int = 180):
     result = {"target":data["target"], "checks":data["checks"], "groups":[], "matched":len(rows)}
     if not rows:
         return result
-    key = ("digest", data["target"], tuple((r["url"],r["text"]) for r in rows))
+    key = ("digest", data["target"], tuple((r["url"],r["text"],r["date"],r["topic"]) for r in rows))
     async with model_lock:
         if key not in summaries:
             decisions = {}

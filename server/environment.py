@@ -87,7 +87,7 @@ def domdata(name):
     except httpx.HTTPError:
         return {"error": "Не удалось загрузить страницу DomData"}
     body = re.search(r'property="content:encoded">([^<]+)', page.text)
-    if not body or query.casefold() not in unescape(body[1]).casefold():
+    if not body or not re.search(re.escape(query)+r"(?![\w/-]|\s+(?:к|с|корп\.?|стр\.?)\s*\d)", unescape(body[1]), re.I):
         return {"error": "Не удалось подтвердить адрес в карточке дома"}
     patterns = {"Год постройки": r"построен в (\d{4})", "Этажей": r"(\d+) этажный",
                 "Подъездов": r"подъездов: (\d+)", "Лифтов": r"лифтов: (\d+)",
