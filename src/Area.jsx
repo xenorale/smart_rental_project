@@ -1,3 +1,5 @@
+import {categories,score,defaults} from './Compare'
+import {Neighborhood} from './Neighborhood'
 import React,{useState} from 'react'
 import {Footprints, ArrowUpRight, CircleParking, Printer} from 'lucide-react'
 
@@ -12,27 +14,35 @@ function Place({item}) {
   </div>
 }
 
-export function Area({area}){
-  const [limit,setLimit]=useState(10)
-  const [family,setFamily]=useState(false)
+export function Area({area,prefs,setPrefs}){
+  const {keys,limit}=prefs
+  const family=keys.includes('school')&&keys.includes('kindergarten')
+  function setFamily(){
+    const base=keys.filter(k=>!['school','kindergarten'].includes(k))
+    const next=family?base:[...base,'school','kindergarten']
+    setPrefs({...prefs,keys:next.length?next:defaults.keys})
+  }
   if(!area)return <aside role="status">Строим пешие маршруты…</aside>
   if(area.error)return <aside>Не удалось загрузить карту района. Обновите страницу.</aside>
   const parking=['parking','free','paid']
   const places=area.places.filter(p=>!parking.includes(p.kind))
   const lots=area.places.filter(p=>parking.includes(p.kind))
-  const keys=['shop','park','pharmacy','stop',...(family?['school','kindergarten']:[])]
-  const known=places.filter(p=>keys.includes(p.kind)&&p.minutes)
+  const {known,matches,percent}=score(area,prefs)
   const within=p=>p.minutes!=null && p.minutes<=limit
-  const matches=known.filter(within)
   return <aside>
     <div className="rating">
-      <small>Пешая доступность</small>
-      <h3>{matches.length} из {keys.length} <span>за {limit} мин</span></h3>
-      <input type="range" min="5" max="25" step="1" value={limit} aria-label="Минут пешком" onChange={e=>setLimit(+e.target.value)}/>
+      <small>Пешая доступность {percent!=null && '· '+percent+'%'}</small>
+      <h3>{known.length?matches.length+' из '+known.length:'Нет маршрутов'} <span>за {limit} мин</span></h3>
+      <input type="range" min="5" max="25" step="1" value={limit} aria-label="Минут пешком" onChange={e=>setPrefs({...prefs,limit:+e.target.value})}/>
       <div>{matches.map(p=>p.label).join(' · ') || 'Пока ничего в пределах лимита'}</div>
-      <label className="family"><input type="checkbox" role="switch" checked={family} onChange={()=>setFamily(!family)}/> Учесть школу и детский сад</label>
+      <label className="family"><input type="checkbox" role="switch" checked={family} onChange={()=>setFamily()}/> Учесть школу и детский сад</label>
+      <details className="priorities"><summary>Что важно рядом · {keys.length}</summary>
+        {Object.entries(categories).map(([k,title])=><label key={k}><input type="checkbox" checked={keys.includes(k)} disabled={keys.includes(k)&&keys.length===1} onChange={()=>setPrefs({...prefs,keys:keys.includes(k)?keys.filter(x=>x!==k):[...keys,k]})}/>{title}</label>)}
+        <button onClick={()=>setPrefs(defaults)}>Сбросить настройки</button>
+      </details>
       {known.length<keys.length && <small>Нет маршрута или отметки для {keys.length-known.length} из выбранных категорий</small>}
     </div>
+    {area.center && <Neighborhood area={area} limit={limit}/>}
     <h3>Рядом с домом</h3>
     <small>Пешком от точки дома до отметки объекта при 4,8 км/ч. Входы и ожидание на переходах не учтены. Нажмите на время, чтобы проверить маршрут в Яндекс Картах.</small>
     <h4>До {limit} мин пешком</h4>

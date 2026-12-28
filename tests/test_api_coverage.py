@@ -31,6 +31,7 @@ class ApiTests(TestCase):
         for path in ["updates/1?days=40","updates/1?district=А","addresses?q=x"]:
             self.assertEqual(self.client.get("/api/"+path).status_code,422)
 
+    @patch("server.main.merge_archive", lambda data, days: data)
     @patch("server.main.candidates")
     @patch("server.main.classify")
     def test_summary_cache(self, model, collect):

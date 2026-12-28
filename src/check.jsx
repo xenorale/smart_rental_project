@@ -1,3 +1,4 @@
+import {Compare,defaults,useLocal} from './Compare'
 import {Area, Passport, Visit} from './Area'
 import React, {useEffect, useState} from 'react'
 import {createRoot} from 'react-dom/client'
@@ -34,7 +35,9 @@ function Digest({index,district,days}) {
   return <div className="digest">
     <h4>{data.target}</h4>
     <small>За {days} дней · проверено записей: {checked}. Доступна только часть архива.</small>
-    {!answered?<p>Источники не ответили. Оценить ситуацию пока нельзя.</p>:!groups.length?
+    {data.archived>0 && <p>Из локального архива · {data.archived}</p>}
+    {data.archive_error && <p>Архив недоступен. Показываем только текущий поиск.</p>}
+    {!answered && !groups.length?<p>Источники не ответили. Оценить ситуацию пока нельзя.</p>:!groups.length?
       <p>{data.matched?'Нашли упоминания, но не смогли уверенно определить, что изменилось.':'Недостаточно данных для вывода об улучшениях или перебоях.'} {district?'Это не означает, что в районе ничего не происходило.':'Соседние дома и корпуса в сводку не входят.'}</p>:<>
       {Object.entries(labels).map(([kind,label])=>groups.some(g=>g.kind===kind) && <section className="outcome" key={kind}>
         <h5>{label}</h5>
@@ -94,7 +97,8 @@ function Evidence({index, flat, district}) {
   </>
 }
 
-function Report({address}) {
+function Report({address,saved,change,compare,prefs,setPrefs}) {
+  const included=saved.some(x=>x.id===address.id)
   const [passport,setPassport]=useState(null)
   const [attempt,retry]=useState(0)
   useEffect(()=>{
@@ -119,6 +123,15 @@ function Report({address}) {
   return <section id="report">
     <h2>{address.name}</h2>
     <a target="_blank" rel="noreferrer" href={'https://yandex.ru/maps/193/voronezh/?text='+encodeURIComponent('Воронеж, '+address.name)}>Открыть в Яндекс Картах ↗</a>
+    <div className="actions">
+      <button className="dark" aria-pressed={included} onClick={()=>{
+        if(included)change(saved.filter(x=>x.id!==address.id))
+        else if(saved.length<3)change([...saved,address])
+        else compare()
+      }}>{included?'Убрать из сравнения':saved.length===3?'Выберите, какой дом убрать':'Добавить к сравнению'}</button>
+      {saved.length>0 && <button onClick={compare}>Сравнить · {saved.length}/3</button>}
+      <button onClick={()=>{const input=document.querySelector('.search input');input.focus();input.select()}}>Другой адрес</button>
+    </div>
     <div className="columns"><div>
       <Passport data={passport} retry={()=>retry(attempt+1)}/>
       <h3>Отзывы и события</h3>
@@ -138,11 +151,15 @@ function Report({address}) {
       </div>}
       {(tab==='Квартира'?unit:more) && <Evidence key={tab==='Квартира'?tab+unit:tab==='Район'?tab+district:tab} index={address.id} flat={tab==='Квартира'?unit:''} district={tab==='Район'?district:''}/>}
       <Visit data={passport}/>
-    </div><Area area={area}/></div>
+    </div><Area area={area} prefs={prefs} setPrefs={setPrefs}/></div>
   </section>
 }
 
 function App(){
+  const [saved,change]=useLocal('comparison',[])
+  const [recent,remember]=useLocal('history',[])
+  const [prefs,setPrefs]=useLocal('priorities',defaults)
+  const [comparing,compare]=useState(false)
   const [q,setQ]=useState('')
   const [options,setOptions]=useState([])
   const [error,setError]=useState('')
@@ -156,9 +173,14 @@ function App(){
     }).catch(()=>{if(active)setError('Справочник недоступен')}),180)
     return ()=>{active=false;clearTimeout(timer)}
   },[q,address])
-  function choose(a){setQ(a.name); setOptions([]);setError('');setAddress(a)}
+  function choose(a){
+    const home={id:a.id,name:a.name}
+    remember([home,...recent.filter(x=>x.id!==a.id)].slice(0,5))
+    setQ(a.name); setOptions([]);setError('');setAddress(home)
+    if(address?.id===a.id)document.getElementById('report').scrollIntoView()
+  }
   return <>
-    <header><a className="logo" href="/"><img src="/icon.svg" width="36" alt=""/>ближе.</a><a href="#how">Как это работает</a><a href="#faq">Вопросы</a><span><MapPin size={17}/> Воронеж</span></header>
+    <header><a className="logo" href="/"><img src="/icon.svg" width="36" alt=""/>ближе.</a><a href="#how">Как это работает</a><a href="#faq">Вопросы</a>{saved.length>0 && <button className="saved" onClick={()=>compare(true)}>Сравнить · {saved.length}</button>}<span><MapPin size={17}/> Воронеж</span></header>
     <main>
       <div className="hero" onPointerMove={e=>{
         if(e.pointerType!=='mouse')return
@@ -186,7 +208,9 @@ function App(){
         </form>
         {error?<p role="alert">{error}</p>:<button className="example" onClick={()=>{setAddress(null);setQ('Кольцовская улица, 10');setError('');document.querySelector('.search input').focus()}}>Например, <u>Кольцовская, 10</u></button>}
       </div>
-      {address && <Report key={address.id} address={address}/>}
+      {recent.length>0 && <div className="recent"><strong>Недавние</strong>{recent.map(a=><button key={a.id} onClick={()=>choose(a)}>{a.name}</button>)}<button onClick={()=>remember([])}>Очистить историю</button></div>}
+      {comparing && <Compare saved={saved} change={change} close={()=>compare(false)} choose={choose} prefs={prefs}/>}
+      {address && <Report key={address.id} address={address} saved={saved} change={change} compare={()=>compare(true)} prefs={prefs} setPrefs={setPrefs}/>}
       <section id="how"><h2>Что узнаете о жилье</h2>
         <div className="topics">{[['Квартира','Проверьте упоминания конкретной квартиры или добавьте отзывы вручную.'],['Дом','Узнайте год постройки, материал стен и есть ли в доме лифт.'],['Район','Проверьте, успеете ли дойти до школы, парка и остановки за 10 минут.']].map(([title,desc],i)=><details key={title} style={{'--photo':'url(/'+['flat','building','district'][i]+'.png)'}}><summary><small>0{i+1} /</small>{title}<Plus/></summary><p>{desc}</p></details>)}</div>
       </section>

@@ -35,6 +35,11 @@ function textIcon(content, className, anchor) {
   return L.divIcon({ className, html: node, iconAnchor: anchor, iconSize: [0, 0] });
 }
 
+export function drawStreets(map,data){
+  const features = [...data.features].sort((a,b)=>roadOrder.indexOf(a.properties.style)-roadOrder.indexOf(b.properties.style))
+  L.geoJSON(features,{style:f=>styles[f.properties.style],interactive:false}).addTo(map).bringToBack()
+}
+
 export default function RentalMap({ points, result, homes, active, hovered, onOpen, onHover, area, onArea, picking, onPick, onCancel }) {
   const element = useRef(null);
   const mapRef = useRef(null);
@@ -85,8 +90,7 @@ export default function RentalMap({ points, result, homes, active, hovered, onOp
     }
     const controller = new AbortController();
     api('/map', { signal: controller.signal }).then(data => {
-      const features = [...data.features].sort((a, b) => roadOrder.indexOf(a.properties.style) - roadOrder.indexOf(b.properties.style));
-      L.geoJSON(features, { style: f => styles[f.properties.style], interactive: false }).addTo(map).bringToBack();
+      drawStreets(map,data);
     }).catch(error => { if (error.name !== 'AbortError') setMapError(true); });
 
     map.on('click', event => {

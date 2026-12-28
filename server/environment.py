@@ -56,7 +56,7 @@ def surroundings(lat, lon):
         if kind in closest and closest[kind]["meters"] <= distance:
             continue
         seconds = graph.time_from(y, x, "walk", times)
-        closest[kind] = dict(kind=kind, label=LABELS[kind], name=name, meters=round(distance, 1),
+        closest[kind] = dict(kind=kind, point=[y,x], label=LABELS[kind], name=name, meters=round(distance, 1),
                              minutes=max(1, math.ceil(seconds/60)) if seconds is not None else None,
                              route=f"https://yandex.ru/maps/?rtext={lat},{lon}~{y},{x}&rtt=pd",
                              map=f"https://yandex.ru/maps/193/voronezh/?ll={x},{y}&z=18&pt={x},{y},pm2rdm")

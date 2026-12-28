@@ -1,4 +1,6 @@
 import asyncio
+import sqlite3
+from .history import merge_archive
 from datetime import date
 import json
 import os
@@ -225,8 +227,12 @@ async def housing_digest(index: int, district: str = "", days: int = 180):
     if district and district not in DISTRICTS:
         raise HTTPException(422, "Неизвестный район")
     data = await asyncio.to_thread(candidates, house(index)[0], district, days)
+    try:
+        await asyncio.to_thread(merge_archive, data, days)
+    except (sqlite3.Error, OSError):
+        data["archive_error"] = True
     rows = data["items"]
-    result = {"target":data["target"], "checks":data["checks"], "groups":[], "matched":len(rows)}
+    result = {"archived":data.get("archived",0), "archive_error":data.get("archive_error",False), "target":data["target"], "checks":data["checks"], "groups":[], "matched":len(rows)}
     if not rows:
         return result
     key = ("digest", data["target"], tuple((r["url"],r["text"],r["date"],r["topic"]) for r in rows))

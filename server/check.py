@@ -39,7 +39,7 @@ def house(index):
 @router.get("/api/area/{index}")
 def area(index: int):
     name, lat, lon, _ = house(index)
-    return {"name": name, "places": surroundings(lat, lon), "districts": DISTRICTS, "district": district_at(lat, lon)}
+    return {"name": name, "center":[lat,lon], "places": surroundings(lat, lon), "districts": DISTRICTS, "district": district_at(lat, lon)}
 
 
 @router.get("/api/passport/{index}")
