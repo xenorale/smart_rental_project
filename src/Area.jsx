@@ -3,9 +3,10 @@ import {Footprints, ArrowUpRight, CircleParking, Printer} from 'lucide-react'
 
 function Place({item}) {
   return <div className="place">
-    <div><b>{item.label}</b><br/><a href={item.map} target="_blank" rel="noreferrer">{item.name || 'Точка на карте'} ↗</a></div>
+    <div><b>{item.label}</b><br/><a href={item.map} target="_blank" rel="noreferrer">{item.name || 'Показать на карте'} ↗</a>
+      {item.parking && <div className="access">{item.parking.access}<br/>{item.parking.barrier} · <a href={item.parking.source} target="_blank" rel="noreferrer">OSM ↗</a></div>}</div>
     <a className="walk" target="_blank" rel="noreferrer" href={item.route}>
-      <span><Footprints size={16}/> {item.minutes ? item.minutes+' мин' : 'Маршрут'} <ArrowUpRight size={14}/></span>
+      <span><Footprints size={16}/> {item.minutes ? '~'+item.minutes+' мин' : 'Маршрут'} <ArrowUpRight size={14}/></span>
       <small>{item.meters<10?'менее 10':Math.round(item.meters/10)*10} м по прямой</small>
     </a>
   </div>
@@ -21,21 +22,28 @@ export function Area({area}){
   const lots=area.places.filter(p=>parking.includes(p.kind))
   const keys=['shop','park','pharmacy','stop',...(family?['school','kindergarten']:[])]
   const known=places.filter(p=>keys.includes(p.kind)&&p.minutes)
-  const matches=known.filter(p=>p.minutes<=limit)
+  const within=p=>p.minutes!=null && p.minutes<=limit
+  const matches=known.filter(within)
   return <aside>
     <div className="rating">
       <small>Пешая доступность</small>
       <h3>{matches.length} из {keys.length} <span>за {limit} мин</span></h3>
-      <input type="range" min="5" max="25" step="5" value={limit} aria-label="Минут пешком" onChange={e=>setLimit(+e.target.value)}/>
-      <div>Магазин, парк, аптека и остановка</div>
+      <input type="range" min="5" max="25" step="1" value={limit} aria-label="Минут пешком" onChange={e=>setLimit(+e.target.value)}/>
+      <div>{matches.map(p=>p.label).join(' · ') || 'Пока ничего в пределах лимита'}</div>
       <label className="family"><input type="checkbox" role="switch" checked={family} onChange={()=>setFamily(!family)}/> Учесть школу и детский сад</label>
       {known.length<keys.length && <small>Нет маршрута или отметки для {keys.length-known.length} из выбранных категорий</small>}
     </div>
     <h3>Рядом с домом</h3>
-    <small>Ближайшие точки по прямой до 1,5 км. Время пешком рассчитано по дорожной сети до отметки на карте. Нажмите на минуты, чтобы сверить путь в Яндекс Картах.</small>
-    {places.map(p=><Place key={p.kind} item={p}/>)}
+    <small>Пешком от точки дома до отметки объекта при 4,8 км/ч. Входы и ожидание на переходах не учтены. Нажмите на время, чтобы проверить маршрут в Яндекс Картах.</small>
+    <h4>До {limit} мин пешком</h4>
+    {places.filter(within).map(p=><Place key={p.kind} item={p}/>)}
+    {!places.some(within) && <p>Нет подходящих маршрутов</p>}
+    {places.some(p=>!within(p)) && <details open><summary>Дальше или без маршрута</summary>
+      {places.filter(p=>!within(p)).map(p=><Place key={p.kind} item={p}/>)}
+    </details>}
     <h3><CircleParking/> Парковки до 500 м</h3>
-    {lots.map(p=><Place key={p.kind} item={p}/>)}
+    <small>Ближайшая отметка каждого типа. Плата и возможность въезда проверяются отдельно. Ворота рядом могут вести на соседнюю территорию.</small>
+    {lots.sort((a,b)=>a.meters-b.meters).map(p=><Place key={p.kind} item={p}/>)}
     <p>{!lots.length?'На карте нет подходящих отметок. ':''}Данные © OpenStreetMap. Проверьте знаки и доступ во двор на месте.</p>
     <a href="https://vrnparking.ru/ru/" target="_blank" rel="noreferrer">Тарифы и зоны Воронежа ↗</a>
   </aside>
@@ -44,10 +52,10 @@ export function Area({area}){
 export function Passport({data,retry}){
   return <div className="passport">
     <h3>Паспорт дома</h3>
-    {!data?<p>Сверяем адрес с DomData…</p>:data.error?<p>{data.error} <button onClick={retry}>Повторить</button></p>:<>
+    {!data?<p>Сверяем адрес с DomData и OSSDoc…</p>:data.error?<p>{data.error} <button onClick={retry}>Повторить</button></p>:<>
       <div className="facts">{Object.entries(data.facts).map(([k,v])=><div key={k}><small>{k}</small><b>{v}</b></div>)}</div>
       {!Object.keys(data.facts).length && <p>Характеристики не указаны</p>}
-      <a target="_blank" rel="noreferrer" href={data.url}>{data.district && data.district+' район · '}DomData ↗</a>
+      <a target="_blank" rel="noreferrer" href={data.url}>{data.district && data.district+' район · '}{data.source} ↗</a>
     </>}
   </div>
 }

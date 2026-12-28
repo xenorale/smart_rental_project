@@ -130,3 +130,30 @@ h2{font-size:clamp(28px,3.3vw,54px);overflow-wrap:anywhere}
 .period{display:flex;gap:4px;background:#edf0f3;width:fit-content;padding:4px;border-radius:14px;margin-bottom:20px}
 .period button{background:transparent;padding:9px 16px;margin:0}
 .period button[aria-pressed=true]{color:white;background:#102944}
+
+#report{padding:48px 3%;background:white;margin-top:24px;border-radius:20px;--rule:#d9dedf}
+#report h2{font:600 clamp(32px,3.8vw,60px)/1.1 'Onest Variable',sans-serif;letter-spacing:-.05em;margin-bottom:12px}
+#report .columns{border-top:1px solid var(--rule);padding-top:32px;gap:5%}
+#report .passport,#report aside,#report .news,#report .visit{padding:0;border-radius:0;margin:0}
+#report .passport,#report .visit{padding-bottom:30px}
+#report h3{margin:0 0 20px;font-size:26px;font-weight:600}
+#report .facts{display:block;margin:0 0 18px}
+#report .facts>div{display:flex;align-items:baseline;justify-content:space-between;gap:16px;border-bottom:1px solid var(--rule);padding:12px 0}
+#report .facts small{font-size:16px}
+#report .facts b{margin:0;font-size:19px;text-align:right}
+#report .scopes{display:flex;gap:24px;border-bottom:1px solid var(--rule);margin:0 0 20px}
+#report .scopes button{border-radius:0;padding:10px 0;margin:0;background:none;color:#526174;border-bottom:3px solid transparent}
+#report .scopes button[aria-pressed=true]{color:#102944;border-color:#102944}
+#report .rating{margin:0 0 30px;padding:24px;border-radius:14px}
+#report .rating h3{margin:10px 0;font-size:28px}
+#report .place{padding:15px 0}
+#report .access{font-size:14px;color:#51616d;margin-top:8px}
+#report .place:has(.access){align-items:start}
+#report .visit,#report .place+h3,#report details+h3{margin-top:32px}
+#report aside h4{margin:20px 0 0;font-weight:550;color:#526174}
+#report .digest{border:0;padding:0}
+#report .digest h4{font-size:18px}
+#report .period{margin-bottom:20px}
+#report .columns a{color:#244e6b}
+#report .visit{border-top:1px solid var(--rule);padding-top:26px}
+@media(max-width:760px){#report{padding:24px 14px}#report .columns{gap:18px}#report .scopes{gap:17px}#report .rating h3{font-size:23px}#report .rating{padding:16px}#report .place{font-size:15px}#report .walk span{font-size:14px}}

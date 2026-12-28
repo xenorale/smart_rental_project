@@ -6,6 +6,8 @@ test('проверка дома и отдельный запрос кварти�
   await page.getByLabel('Адрес').fill('Кольцовская 10')
   await page.getByRole('button',{name:'Кольцовская улица, 10',exact:true}).click()
   await expect(page.getByText('Рядом с домом')).toBeVisible()
+  await expect(page.locator('.digest')).toHaveCount(1)
+  await expect(page.locator('.news')).not.toContainText('Центральный район')
   await page.getByRole('button',{name:'180 дней'}).click()
   await expect(page.getByRole('button',{name:'180 дней'})).toHaveAttribute('aria-pressed','true')
   await page.getByRole('button',{name:'Район',exact:true}).click()

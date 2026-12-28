@@ -12,13 +12,32 @@ from .routing import DATA, road_graph
 
 LABELS = {"stop": "Остановка", "shop": "Продукты", "park": "Парк", "pharmacy": "Аптека",
           "school": "Школа", "kindergarten": "Детский сад", "clinic": "Поликлиника",
-          "hospital": "Больница", "paid": "Платная", "free": "Бесплатная", "parking": "Без отметки о плате"}
+          "hospital": "Больница", "paid": "По OSM платная", "free": "По OSM без оплаты", "parking": "Тариф неизвестен"}
 
 
 @lru_cache(maxsize=1)
 def services():
     with gzip.open(DATA / "services.json.gz", "rt", encoding="utf8") as file:
         return amenities() + json.load(file)
+
+
+@lru_cache(maxsize=1)
+def parking_data():
+    with gzip.open(DATA / "parking.json.gz", "rt", encoding="utf8") as file:
+        return json.load(file)
+
+
+def parking_info(ref, lat, lon):
+    access, barriers = parking_data()
+    limit = {"permissive": "Въезд на усмотрение владельца", "yes": "Отмечен общий доступ",
+             "public": "Отмечен общий доступ"}.get(access.get(ref), "Доступ неизвестен")
+    nearby = [(math.hypot((lat-y)*111190,(lon-x)*69000),kind) for y,x,kind in barriers
+              if abs(lat-y)<0.00055 and abs(lon-x)<0.00088]
+    distance, kind = min(nearby, default=(100,None))
+    obstacle = {"lift_gate":"Шлагбаум", "gate":"Ворота", "swing_gate":"Ворота",
+                "bollard":"Столбик", "chain":"Цепь"}.get(kind)
+    return {"access":limit, "barrier": f"{obstacle} в {round(distance)} м от точки" if distance<=60 else "Шлагбаум не проверен",
+            "source":"https://www.openstreetmap.org/"+ref}
 
 
 @lru_cache(maxsize=128)
@@ -41,13 +60,15 @@ def surroundings(lat, lon):
                              minutes=max(1, math.ceil(seconds/60)) if seconds is not None else None,
                              route=f"https://yandex.ru/maps/?rtext={lat},{lon}~{y},{x}&rtt=pd",
                              map=f"https://yandex.ru/maps/193/voronezh/?ll={x},{y}&z=18&pt={x},{y},pm2rdm")
+        if kind in {"paid","free","parking"}:
+            closest[kind]["parking"] = parking_info(f"{osm_type}/{osm_id}",y,x)
     return [closest[k] for k in LABELS if k in closest]
 
 
 BASE = "https://voronezh.domdata.ru"
 
 
-def passport(name):
+def domdata(name):
     street, number = name.rsplit(", ", 1)
     short = re.sub(r"\b(улица|проспект|переулок|бульвар|проезд|набережная|шоссе)\b", "", street).strip()
     query = f"{short}, д. {number}"
@@ -58,7 +79,7 @@ def passport(name):
             links = re.findall(r'/dom/(\d+)">([^<]+)</a>', response.text)
             matches = [uid for uid, title in links if unescape(title).casefold().endswith(" "+query.casefold())]
             if len(matches) != 1:
-                return {"error": "В справочнике нет однозначного совпадения по адресу"}
+                return {"error": "DomData не нашёл дом" if not matches else "В DomData несколько совпадений"}
             page = client.get("/dom/"+matches[0])
             page.raise_for_status()
     except httpx.TimeoutException:
@@ -74,3 +95,29 @@ def passport(name):
     facts = {label: m[1] for label, pattern in patterns.items() if (m := re.search(pattern, body[1]))}
     district = re.search(r"г\. Воронеж, ([А-Яа-яё-]+) р-н", page.text)
     return {"facts": facts, "url": str(page.url), "district": district[1] if district else ""}
+
+
+def passport(name):
+    result = domdata(name)
+    if result.get("facts"):
+        return {**result, "source":"DomData"}
+    street, number = name.rsplit(", ",1)
+    if not re.search(r"\bулица\b",street):
+        return result
+    short = re.sub(r"\bулица\b","",street).strip()
+    letters = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъыьэюя",
+                       "a b v g d e e zh z i y k l m n o p r s t u f kh ts ch sh shch _ y _ e yu ya".split()))
+    slug = "".join(letters.get(c,c) for c in f"{short}-{number}".lower()).replace("_","")
+    slug = re.sub("[^a-z0-9]+","-",slug)
+    url = "https://ossdoc.ru/mkd/voronezhskaya-oblast/voronezh/ul-"+slug
+    try:
+        page = httpx.get(url,timeout=6)
+        page.raise_for_status()
+        expected = f"Воронеж, ул. {short}, д. {number}"
+        if re.search(r"<title>"+re.escape(expected)+r"\s+[—|-]",page.text,re.I):
+            match = re.search(re.escape(expected)+r": год постройки — (\d{4}), (\d+) этаж",page.text,re.I)
+            if match:
+                return {"source":"OSSDoc","url":url,"facts":{"Год постройки":match[1],"Этажей":match[2]}}
+    except httpx.HTTPError:
+        pass
+    return {"error":result.get("error","Нет характеристик в DomData")+". В OSSDoc адрес не подтвердился"}

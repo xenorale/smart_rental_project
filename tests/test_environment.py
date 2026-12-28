@@ -9,6 +9,11 @@ from server.check import house
 
 
 class EnvironmentTests(unittest.TestCase):
+    def test_parking_access(self):
+        lots = [p for p in area(25171)["places"] if p["kind"] == "free"]
+        self.assertIn("владельца", lots[0]["parking"]["access"])
+        self.assertIn("Ворота", lots[0]["parking"]["barrier"])
+
     def test_routes(self):
         places = area(4410)["places"]
         self.assertTrue(any(p["kind"] == "paid" and p["meters"] <= 500 for p in places))

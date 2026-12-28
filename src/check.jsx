@@ -32,7 +32,7 @@ function Digest({index,district,days}) {
   return <div className="digest">
     <h4>{data.target}</h4>
     {!answered?<p>Источники не ответили. Оценить ситуацию пока нельзя.</p>:!groups.length?
-      <p>В доступных публикациях за {days} дней нет подтверждённых упоминаний бытовых событий {district?'в этом районе':'по этому номеру дома'}. Это не исключает перебоев.</p>:<>
+      <p>За {days} дней сообщений о проблемах с жильём {district?'в этом районе':'по этому адресу'} не нашли. Проверены только доступные записи.</p>:<>
       {groups.map(g=><article key={g.topic+g.summary}>
         <b>{g.topic}</b><p>{g.summary}</p>
         <small>Публикации · {[...new Set(g.sources.map(i=>i.date.slice(5).split('-').reverse().join('.')))].join(', ')}</small>
@@ -117,8 +117,10 @@ function Report({address}) {
     <a target="_blank" rel="noreferrer" href={'https://yandex.ru/maps/193/voronezh/?text='+encodeURIComponent('Воронеж, '+address.name)}>Открыть в Яндекс Картах ↗</a>
     <div className="columns"><div>
       <Passport data={passport} retry={()=>retry(attempt+1)}/>
-      <h3>Что происходило рядом</h3>
+      <h3>Отзывы и события</h3>
+      <nav className="scopes" aria-label="Объект проверки">
       {['Дом','Квартира','Район'].map(t=><button key={t} aria-pressed={t===tab} onClick={()=>{setTab(t);setMore(false)}}>{t}</button>)}
+      </nav>
       {tab==='Квартира' && <form onSubmit={e=>{e.preventDefault();setUnit(flat)}}>
         <p>При поиске номер квартиры вместе с адресом уйдёт во внешние поисковые системы.</p>
         <input aria-label="Квартира" required pattern="[0-9]{1,5}" placeholder="Номер квартиры" value={flat} onChange={e=>{setFlat(e.target.value); setUnit('')}}/>
@@ -127,7 +129,7 @@ function Report({address}) {
       {tab!=='Квартира' && <div className="news">
         <div className="period">{[30,180].map(n=><button key={n} aria-pressed={days===n} onClick={()=>setDays(n)}>{n} дней</button>)}</div>
         {tab==='Дом' && <Digest key={'home'+days} index={address.id} district="" days={days}/>}
-        {district?<Digest key={district+days} index={address.id} district={district} days={days}/>:area && <select aria-label="Район" value="" onChange={e=>setDistrict(e.target.value)}><option value="">Выберите район</option>{area.districts?.map(d=><option key={d}>{d}</option>)}</select>}
+        {tab==='Район' && (district?<Digest key={district+days} index={address.id} district={district} days={days}/>:area && <select aria-label="Район" value="" onChange={e=>setDistrict(e.target.value)}><option value="">Выберите район</option>{area.districts?.map(d=><option key={d}>{d}</option>)}</select>)}
         <button aria-expanded={more} onClick={()=>setMore(!more)}>{more?'Скрыть отзывы':'Поиск отзывов и ручной разбор'}</button>
       </div>}
       {(tab==='Квартира'?unit:more) && <Evidence key={tab+unit+district} index={address.id} flat={tab==='Квартира'?unit:''} district={tab==='Район'?district:''}/>}
