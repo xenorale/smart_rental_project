@@ -1,3 +1,4 @@
+import {Area, Passport, Visit} from './Area'
 import React, {useEffect, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {ArrowUpRight, ArrowRight, MapPin, Search, Plus} from 'lucide-react'
@@ -13,6 +14,7 @@ async function request(path, data) {
 }
 
 function Evidence({index, flat, district}) {
+  const [attempt,retry]=useState(0)
   const [results, setResults] = useState(null)
   const [extra,setExtra] = useState('')
   const [summary,setSummary] = useState(null)
@@ -23,22 +25,24 @@ function Evidence({index, flat, district}) {
   }
   useEffect(()=>{
     let active=true
+    setResults(null);setSummary(null)
     request('evidence',{index,flat,district}).then(data=>{
       if(!active)return
       setResults(data)
-      if(data.items.length) analyse(data.items)
+      if(data.items.length && !data.forum) analyse(data.items)
     }).catch(()=>setResults({failed:true,items:[]}))
     return ()=>{active=false}
-  },[])
+  },[attempt])
   if(!results)return <p role="status">Ищем упоминания в сети…</p>
   return <>
-    <p>{results.manual?'Ваши отзывы':results.failed?'Поиск не вернул ответ. Можно добавить отзыв вручную.':results.items.length?'Фрагменты поисковой выдачи. Проверьте контекст в источниках.':'Упоминаний с точным совпадением не нашли.'}</p>
+    <p>{results.forum?'Архив «Не сидится». Это упоминания района в обсуждениях. Проверьте дату и контекст.':results.manual?'Ваши отзывы':results.failed?results.reason || 'Сервер поиска недоступен.':results.items.length?'Фрагменты поисковой выдачи. Проверьте контекст в источниках.':'Проверено фрагментов: '+(results.checked||0)+'. Совпадений по адресу и теме нет.'}</p>
+    {results.failed && <button onClick={()=>retry(attempt+1)}>Повторить поиск</button>}
     {results.query && <a href={'https://yandex.ru/search/?text='+encodeURIComponent(results.query)} target="_blank" rel="noreferrer">Проверить в Яндексе ↗</a>}
     <div aria-live="polite">{typeof summary==='string'?<p>{summary}</p>:summary && <>
       <h3>Разбор цитат · {summary.model}</h3>
       {['pros','cons'].map(k=>summary[k].map(i=><p key={i.source}><b>{k==='pros'?'Плюс':'Минус'}</b> · «{i.quote}» [{i.source}]</p>))}
     </>}</div>
-    {results.items.map((i,n)=><p key={n}>[{n+1}] {i.text} {i.url?<a href={i.url} target="_blank" rel="noreferrer">Источник ↗</a>:'· Ваш текст'}</p>)}
+    {results.items.map((i,n)=><p key={n}>[{n+1}] {i.date && <b>{i.date} · </b>}{i.text} {i.url?<a href={i.url} target="_blank" rel="noreferrer">Источник ↗</a>:'· Ваш текст'}</p>)}
     <details><summary>Добавить отзывы для локального разбора</summary>
       <textarea aria-label="Отзывы" placeholder="По одному отзыву на строку, до 6 строк по 450 знаков" value={extra} onChange={e=>setExtra(e.target.value)}/>
       <button disabled={!extra.trim() || extra.trim().split('\n').length>6 || extra.split('\n').some(s=>s.length>450) || summary==='Идёт локальный разбор…'} onClick={()=>{
@@ -51,6 +55,16 @@ function Evidence({index, flat, district}) {
 }
 
 function Report({address}) {
+  const [passport,setPassport]=useState(null)
+  const [attempt,retry]=useState(0)
+  useEffect(()=>{
+    let active=true
+    setPassport(null)
+    request('passport/'+address.id).then(data=>{
+      if(active){setPassport(data);setDistrict(d=>d||data.district||'')}
+    }).catch(()=>{if(active)setPassport({error:'Справочник недоступен'})})
+    return ()=>{active=false}
+  },[attempt])
   const [area,setArea]=useState(null)
   const [tab,setTab]=useState('Дом')
   const [flat,setFlat]=useState('')
@@ -64,6 +78,8 @@ function Report({address}) {
     <h2>{address.name}</h2>
     <a target="_blank" rel="noreferrer" href={'https://yandex.ru/maps/193/voronezh/?text='+encodeURIComponent('Воронеж, '+address.name)}>Открыть в Яндекс Картах ↗</a>
     <div className="columns"><div>
+      <Passport data={passport} retry={()=>retry(attempt+1)}/>
+      <h3>Отзывы и упоминания</h3>
       {['Дом','Квартира','Район'].map(t=><button key={t} aria-pressed={t===tab} onClick={()=>setTab(t)}>{t}</button>)}
       {tab==='Квартира' && <form onSubmit={e=>{e.preventDefault();setUnit(flat)}}>
         <p>При поиске номер квартиры вместе с адресом уйдёт во внешние поисковые системы.</p>
@@ -71,13 +87,8 @@ function Report({address}) {
         <button>Искать по квартире</button></form>}
       {tab==='Район' && <p><select aria-label="Район" value={district} onChange={e=>setDistrict(e.target.value)}><option value="">Выберите район</option>{area?.districts?.map(d=><option key={d}>{d}</option>)}</select></p>}
       {(tab==='Дом'||(tab==='Квартира'?unit:district)) && <Evidence key={tab+unit+district} index={address.id} flat={tab==='Квартира'?unit:''} district={tab==='Район'?district:''}/>}
-    </div><aside><h3>Рядом с домом</h3>
-      {area?.places?.map(i=><p key={i.label}>{i.label}<br/><a href={i.osm} target="_blank" rel="noreferrer">{i.value} ↗</a></p>)}
-      {area && !area.places?.length && <p>Нет данных о местах рядом</p>}
-      <small>По прямой в пределах 1,5 км · © OpenStreetMap</small>
-      <h3>Парковка</h3><p>Платность у дома не подтверждена. Сверьте участок улицы с городской картой.</p>
-      <a href="https://vrnparking.ru/ru/" target="_blank" rel="noreferrer">Парковки Воронежа ↗</a>
-    </aside></div>
+      <Visit data={passport}/>
+    </div><Area area={area}/></div>
   </section>
 }
 
@@ -99,9 +110,14 @@ function App(){
   return <>
     <header><a className="logo" href="/"><img src="/icon.svg" width="36" alt=""/>ближе.</a><a href="#how">Как это работает</a><a href="#faq">Вопросы</a><span><MapPin size={17}/> Воронеж</span></header>
     <main>
-      <div className="hero">
+      <div className="hero" onPointerMove={e=>{
+        if(e.pointerType!=='mouse')return
+        const rect=e.currentTarget.getBoundingClientRect()
+        e.currentTarget.style.setProperty('--x',e.clientX-rect.left+'px')
+        e.currentTarget.style.setProperty('--y',e.clientY-rect.top+'px')
+      }}>
         <h1>Как здесь<br/><em>живётся?</em></h1>
-        <p>Узнайте, что пишут о доме и районе,<br/>и проверьте, что есть рядом</p>
+        <p>Проверьте дом перед переездом.<br/>От этажности до прогулки за продуктами.</p>
         <form className="search" onFocus={()=>setFocus(true)} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setFocus(false)}} onSubmit={async e=>{
           e.preventDefault()
           if(address)return document.getElementById('report').scrollIntoView()
@@ -122,8 +138,9 @@ function App(){
       </div>
       {address && <Report key={address.id} address={address}/>}
       <section id="how"><h2>Что узнаете о жилье</h2>
-        <div className="topics">{[['Квартира','Проверьте упоминания конкретной квартиры или добавьте отзывы вручную.'],['Дом','Посмотрите, что пишут о подъезде, слышимости и дворе.'],['Район','Найдите ближайшие остановки, магазины и парки. Сравните с отзывами жителей.']].map(([title,desc],i)=><details key={title}><summary><small>0{i+1} /</small>{title}<Plus/></summary><p>{desc}</p></details>)}</div>
+        <div className="topics">{[['Квартира','Проверьте упоминания конкретной квартиры или добавьте отзывы вручную.'],['Дом','Узнайте год постройки, материал стен и есть ли в доме лифт.'],['Район','Проверьте, успеете ли дойти до школы, парка и остановки за 10 минут.']].map(([title,desc],i)=><details key={title} style={{'--photo':'url(/'+['flat','building','district'][i]+'.png)'}}><summary><small>0{i+1} /</small>{title}<Plus/></summary><p>{desc}</p></details>)}</div>
       </section>
+      <div className="guide"><div><small>Проверка перед переездом</small><h2>Пройдите свой<br/>обычный маршрут</h2></div><div><p>Задайте время на дорогу пешком. Посмотрите, какие места укладываются в ваш лимит, и откройте маршрут до каждого в Яндекс Картах.</p><button onClick={()=>document.querySelector('.search input').focus()}>Проверить адрес <ArrowRight size={20}/></button></div></div>
       <section id="faq"><h2>Вопросы</h2>
         <details><summary>Откуда данные?</summary><p>Адрес дома передаём поисковикам. Проверяем фрагменты выдачи, где встречается адрес. Там могут быть объявления и чужие мнения. Номер квартиры отправляем только при отдельном поиске по квартире.</p></details>
         <details><summary>Как работает разбор?</summary><p>Локальная модель выделяет плюсы и минусы. Показываем только цитаты, найденные в исходном тексте. Модель может ошибиться со смыслом. Добавленные вручную отзывы обрабатываются локально.</p></details>

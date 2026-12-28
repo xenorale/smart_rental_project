@@ -8,8 +8,10 @@ from ddgs.exceptions import DDGSException
 from fastapi import APIRouter, Query, HTTPException
 from pydantic import BaseModel, Field
 
+from .discussions import discussions
 from .places import address_index, words
-from .property_notes import nearby
+from .environment import surroundings, passport
+from ddgs.exceptions import TimeoutException, RatelimitException
 from .search import DISTRICTS
 
 router = APIRouter()
@@ -36,7 +38,12 @@ def house(index):
 @router.get("/api/area/{index}")
 def area(index: int):
     name, lat, lon, _ = house(index)
-    return {"name": name, "places": nearby(lat, lon), "districts": DISTRICTS}
+    return {"name": name, "places": surroundings(lat, lon), "districts": DISTRICTS}
+
+
+@router.get("/api/passport/{index}")
+def building(index: int):
+    return passport(house(index)[0])
 
 
 class Check(BaseModel):
@@ -66,10 +73,26 @@ def evidence(check: Check):
     if check.flat:
         target += ", кв. " + check.flat
     query = "Воронеж " + target + " отзывы " + ("жителей" if check.district else "жильцов")
+    if check.district:
+        posts = discussions(check.district)
+        if posts:
+            return {"query": query, "items": posts, "forum": True}
     try:
         rows = search_web(query)
-    except (DDGSException, httpx.HTTPError, ValueError, KeyError):
-        return {"query": query, "failed": True, "items": []}
+    except (TimeoutException, httpx.TimeoutException):
+        reason = "Поисковики не успели ответить. Попробуйте ещё раз через минуту."
+    except RatelimitException:
+        reason = "Поисковик временно ограничил число запросов."
+    except httpx.HTTPStatusError as exc:
+        reason = f"Поисковый сервис отклонил запрос (HTTP {exc.response.status_code})."
+    except DDGSException:
+        reason = "Поисковики не отдали выдачу. Причину установить не удалось."
+    except (httpx.HTTPError, ValueError, KeyError):
+        reason = "Не удалось подключиться к поиску или прочитать ответ."
+    else:
+        reason = None
+    if reason:
+        return {"query": query, "failed": True, "reason": reason, "items": []}
     items = []
     seen = set()
     for url, body in rows:
@@ -93,4 +116,4 @@ def evidence(check: Check):
         if body not in seen and re.search("живу|живём|живем|жильц|сосед|подъезд|шум|парков|двор|слышимость|жителей", body.lower()):
             items.append({"url": url, "text": body})
             seen.add(body)
-    return {"query": query, "items": items[:6]}
+    return {"query": query, "checked": len(rows), "items": items[:6]}
