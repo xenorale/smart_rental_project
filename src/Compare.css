@@ -1,0 +1,49 @@
+body:has(.compare[open]){overflow:hidden}
+.compare{
+  color:#102944;background:#fff;border:0;border-radius:22px;
+  width:min(940px,94vw);max-width:100%;max-height:92dvh;
+  padding:0 clamp(20px,3vw,40px) 28px;overscroll-behavior:contain
+}
+.compare::backdrop{background:#0b213da6;backdrop-filter:blur(6px)}
+.compare-title{
+  position:sticky;top:0;z-index:2;background:white;min-height:76px;
+  display:flex;align-items:center;justify-content:space-between;gap:8px
+}
+.compare h2{font:600 clamp(25px,3vw,36px)/1.12 'Onest Variable',sans-serif;letter-spacing:-.04em;margin:0}
+.compare .close{padding:10px;background:#eef2f5}
+.compare p{margin:10px 0 18px;color:#526174;line-height:1.4}
+.compare-error{display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;background:#fff4db}
+.compare-error button{background:white}
+.compare table{width:100%;text-align:left;table-layout:fixed;border-spacing:0;font-size:15px;font-variant-numeric:tabular-nums}
+.compare th,.compare td{border-bottom:1px solid #dfe6ea;padding:11px 8px;overflow-wrap:anywhere;hyphens:auto}
+.compare th:first-child{width:21%;padding-left:0}
+.compare thead{position:sticky;top:76px;z-index:1;background:white}
+.compare thead th{vertical-align:top}
+.compare th button{background:none;text-align:left;padding:4px 0;font-weight:650;display:block;width:100%}
+.compare th button:disabled{color:#607381;cursor:default}
+.compare th button+button{font-weight:400;font-size:13px;color:#526174}
+.compare th svg{vertical-align:middle}
+.compare input{background:#f0f3f5;width:100%;padding:10px;font-size:16px}
+.compare td a{display:block;text-decoration:none;min-height:40px}
+.compare td a:hover span{text-decoration:underline}
+.compare .fits{background:#ecf8c1;border-radius:6px;padding:3px 6px}
+.compare td small{display:block;font-size:13px;line-height:1.25;color:#526174;margin-top:6px}
+@media(max-width:760px){
+  .compare{padding:0 12px 20px;max-height:94dvh;font-size:14px}
+  .compare .compare-title{min-height:64px}
+  .compare h2{font-size:clamp(20px,6.1vw,26px)}
+  .compare thead{top:64px}
+  .compare table,.compare thead,.compare tbody{display:block}
+  .compare tr{display:grid;grid-template-columns:repeat(var(--homes),minmax(0,1fr))}
+  .compare thead th:first-child{display:none}
+  .compare tbody th:first-child{width:auto;grid-column:1/-1;border:0;color:#526174;font-size:13px;font-weight:500;padding:10px 0 0}
+  .compare td,.compare thead th{font-size:14px;padding:6px 6px 9px 0;line-height:1.35}
+  .compare thead th{display:flex;flex-direction:column;justify-content:space-between;padding-bottom:0}
+  .compare th button+button{min-height:40px}
+  .compare .fits{padding:3px}
+  .compare td small{font-size:12px}
+  .compare-error{flex-wrap:wrap}
+  .compare input{padding:10px 5px}
+  .compare tbody tr:first-child td{font-size:clamp(12px,3.2vw,14px)}
+}
+@media(max-height:600px){.compare thead,.compare-title{position:static}}

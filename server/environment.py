@@ -29,15 +29,16 @@ def parking_data():
 
 def parking_info(ref, lat, lon):
     access, barriers = parking_data()
+    status = access.get(ref)
     limit = {"private":"Частная территория", "customers":"Только для клиентов", "no":"Въезд запрещён", "residents":"Только для жителей",
              "permissive": "Въезд на усмотрение владельца", "yes": "Отмечен общий доступ",
-             "public": "Отмечен общий доступ"}.get(access.get(ref), "Доступ неизвестен" if access.get(ref) in (None,"unknown") else "Въезд ограничен")
+             "public": "Отмечен общий доступ"}.get(status, "Доступ неизвестен" if status in (None,"unknown") else "Въезд ограничен")
     nearby = [(math.hypot((lat-y)*111190,(lon-x)*69000),kind) for y,x,kind in barriers
               if abs(lat-y)<0.00055 and abs(lon-x)<0.00088]
     distance, kind = min(nearby, default=(100,None))
     obstacle = {"lift_gate":"Шлагбаум", "gate":"Ворота", "swing_gate":"Ворота",
                 "bollard":"Столбик", "chain":"Цепь"}.get(kind)
-    return {"access":limit, "barrier": f"{obstacle} в {round(distance)} м от точки" if distance<=60 else "Шлагбаум не проверен",
+    return {"access":limit, "public":status in {"public","yes"}, "barrier": f"{obstacle} в {round(distance)} м от точки" if distance<=60 else "Шлагбаум не проверен",
             "source":"https://www.openstreetmap.org/"+ref}
 
 
@@ -52,15 +53,15 @@ def surroundings(lat, lon):
         lot = kind in {"paid","free","parking"}
         if distance > (500 if lot else 1500):
             continue
-        title = name.lower()
+        title = " ".join(name.casefold().replace("ё","е").split())
         if kind == "school":
             if not re.search(r"\b(школа|сош|оош|лицей|гимназия|сш)\b",title) or re.search(
-                "искусств|музыкальн|спортивн|художественн|интернат|домашн|языков|танц|дошкольн",title):
+                "искусств|музыкальн|спортивн|художественн|интернат|домашн|языков|танц|дошкольн|воскресн|сменн|вечерн|начальн",title):
                 continue
-        if kind == "kindergarten" and not re.search(r"детский сад|детсад|доу\b|ясли|дошкольное отделение",title):
+        if kind == "kindergarten" and not re.search(r"\b(детский сад|детсад|[мбкаг]*доу|ясли|дошкольное отделение)\b",title):
             continue
         if kind in {"clinic","hospital"}:
-            if re.search("военн|ведомствен|стомат|нарколог|психиатр|ветеринар|туберкул|экспертиз|стационар",title):
+            if re.search("военн|ведомствен|гарнизон|ювжд|медико-санитарн|студенческ|стомат|нарколог|психиатр|ветеринар|туберкул|экспертиз|стационар|офтальмолог|инфекционн|реабилитаци",title):
                 continue
             if re.search(r"\b(поликлиника|вгкп|гкп|вгп)\b",title):
                 kind = "clinic"
@@ -70,21 +71,24 @@ def surroundings(lat, lon):
                 continue
         seconds = graph.time_from(y, x, "walk", times)
         item = dict(kind=kind, point=[y,x], label=LABELS[kind], name=name, meters=round(distance, 1),
-                             minutes=max(1, math.ceil(seconds/60)) if seconds is not None else None,
-                             route=f"https://yandex.ru/maps/?rtext={lat},{lon}~{y},{x}&rtt=pd",
-                             map=f"https://yandex.ru/maps/193/voronezh/?ll={x},{y}&z=18&pt={x},{y},pm2rdm")
+                    seconds=seconds, minutes=max(1, math.ceil(seconds/60)) if seconds is not None else None,
+                    route=f"https://yandex.ru/maps/?rtext={lat},{lon}~{y},{x}&rtt=pd",
+                    map=f"https://yandex.ru/maps/193/voronezh/?ll={x},{y}&z=18&pt={x},{y},pm2rdm")
         if osm_type == "farmiya":
             item["map"] = f"https://yandex.ru/maps/org/{osm_id}/"
             item["source"] = "https://farmiya.ru/pharmacies/voronezh"
+        elif not lot:
+            item["osm_source"] = f"https://www.openstreetmap.org/{osm_type}/{osm_id}"
         if lot:
             item["parking"] = parking_info(f"{osm_type}/{osm_id}",y,x)
             lots.append(item)
         else:
-            closest.setdefault(kind,[]).append((item["minutes"] or math.inf,distance,item))
+            closest.setdefault(kind,[]).append((seconds if seconds is not None else math.inf,distance,item))
     lots.sort(key=lambda p:p["meters"])
     shown = lots[:6]
     for item in lots[6:]:
-        if not any(p["kind"] == item["kind"] for p in shown):
+        first_public = item["parking"]["public"] and not any(p["parking"]["public"] for p in shown)
+        if first_public or not any(p["kind"] == item["kind"] for p in shown):
             shown.append(item)
     result = []
     for kind in LABELS:

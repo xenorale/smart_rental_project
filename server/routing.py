@@ -74,6 +74,19 @@ class RoadGraph:
         seconds = distances.get(node)
         return None if seconds is None else seconds + offset
 
+    def walk_path(self, lat, lon, distances):
+        node, _ = self.snap(lat, lon, "walk")
+        if node not in distances:
+            return []
+        path = [self.points[node]]
+        while True:
+            previous = next((other for other, cost in self.reverse["walk"][node]
+                             if distances.get(other, math.inf) + cost == distances[node]), None)
+            if previous is None:
+                return path[::-1]
+            node = previous
+            path.append(self.points[node])
+
     @lru_cache(maxsize=2)
     def grid(self, mode):
         rows = math.ceil((NORTH - SOUTH) / GRID_LAT)

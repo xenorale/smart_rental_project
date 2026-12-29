@@ -6,17 +6,60 @@ from ddgs.exceptions import TimeoutException
 from server.check import Check, area, evidence
 from server.updates import exact, district_at, messages
 from server.check import house
+from server.environment import surroundings
+from scripts.farmiya import pharmacies
 
 
 class EnvironmentTests(unittest.TestCase):
     def test_nevskogo_services(self):
         places = {p["kind"]:p for p in area(17119)["places"]}
         for kind, title in [("school","Школа № 1"),("kindergarten","№118"),
-                            ("clinic","поликлиника № 4"),("hospital","БСМП"),("pharmacy","Фармия")]:
+                            ("clinic","поликлиника № 4"),("hospital","БСМП")]:
             self.assertIn(title, places[kind]["name"])
-        self.assertIn("53316344122",places["pharmacy"]["map"])
-        self.assertTrue(any(p["name"]=="36,6" for p in places["pharmacy"]["alternatives"]))
+        pharmacy = places["pharmacy"]
+        second = pharmacy["alternatives"][0]
+        self.assertEqual(pharmacy["name"],"36,6")
+        self.assertIn("Фармия",second["name"])
+        self.assertIn("53316344122",second["map"])
+        self.assertEqual(pharmacy["minutes"],second["minutes"])
+        self.assertLess(pharmacy["seconds"],second["seconds"])
+        self.assertGreater(pharmacy["meters"],second["meters"])
         self.assertTrue(all(p["name"]!="Прогимназия № 2" for p in places["school"]["alternatives"]))
+
+    @patch("scripts.farmiya.address_index")
+    def test_chain_import(self, addresses):
+        addresses.return_value = [("переулок Смирнова, 8А",51,39,[]),
+                                  ("Загородная улица, 7",52,40,[]),
+                                  ("Загородная улица, 8",53,41,[]),
+                                  ("улица Загородная, 8",54,42,[])]
+        def card(address, badge):
+            return (f'<div class="d-stores__item-wr"><span class="d-stores__s-name">Аптека &quot;А&quot;</span>'
+                    f'<br/>{address}<iframe src="rating-badge/{badge}"></iframe></div>')
+        html = (card("пер. Смирнова, 8а",1)*2 + card("ул. Загородная, д.7, пом. 1/1",2)
+                + card("ул. Загородная, 8",3) + card("пр-т Загородная, 7",4))
+        rows = list(pharmacies(html))
+        self.assertEqual([row[2:] for row in rows], [[51,39,"farmiya","1"], [52,40,"farmiya","2"]])
+        self.assertIn('"А"',rows[0][1])
+
+    @patch("server.environment.parking_data",return_value=({"node/7":"yes"},[]))
+    @patch("server.environment.services")
+    @patch("server.environment.road_graph")
+    def test_public_parking_and_specialized_services(self, graph, services, _):
+        services.return_value = [["parking","",51+i*0.0001,39,"node",i] for i in range(1,9)]
+        services.return_value.extend([
+            ["school","Воскресная школа",51,39,"node",10],
+            ["clinic","Гарнизонная поликлиника",51,39,"node",11],
+            ["hospital","Клиническая офтальмологическая больница",51,39,"node",12],
+            ["kindergarten","Детский\u00a0сад № 5",51,39,"node",13],
+        ])
+        graph.return_value.time_from.return_value = None
+        garden, *lots = surroundings.__wrapped__(51,39)
+        self.assertEqual(garden["kind"],"kindergarten")
+        self.assertIsNone(garden["seconds"])
+        self.assertIsNone(garden["minutes"])
+        self.assertEqual(len(lots),7)
+        self.assertTrue(lots[-1]["parking"]["public"])
+        self.assertFalse(lots[0]["parking"]["public"])
 
     def test_nearby(self):
         from server.updates import nearby_matcher

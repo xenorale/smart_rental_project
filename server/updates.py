@@ -3,16 +3,19 @@ import json
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from functools import lru_cache
 from html import unescape
+from math import hypot
+from urllib.parse import urlsplit
 from xml.etree import ElementTree as ET
 
 import httpx
 from shapely.geometry import Point, shape
 
 from .routing import DATA
+from .places import address_index
 
 CHANNELS = {"adm_vrn":"Администрация Воронежа", "dor_vrn":"Дорожное хозяйство",
             "vkursevrn":"В курсе Воронеж", "vestivrnru":"Вести Воронеж",
@@ -21,6 +24,7 @@ CHANNELS = {"adm_vrn":"Администрация Воронежа", "dor_vrn":"
             "typicalvoronezh": "Типичный Воронеж", "bloknot_vrn": "Блокнот Воронеж"}
 FEEDS = {"https://moe-online.ru/rss": "МОЁ! RSS", "https://riavrn.ru/rss/": "РИА Воронеж"}
 pool = ThreadPoolExecutor(max_workers=8)
+MOSCOW = timezone(timedelta(hours=3))
 
 
 @lru_cache(maxsize=1)
@@ -37,21 +41,35 @@ def clean(text):
     return " ".join(unescape(re.sub("<[^>]+>", " ", text)).split())
 
 
+def local_date(stamp):
+    return stamp.astimezone(MOSCOW).date() if stamp.tzinfo else stamp.date()
+
+
 def messages(channel, page):
     for block in page.split('data-post="')[1:]:
         post = re.match(re.escape(channel)+r'/\d+', block)
-        stamp = re.search(r'datetime="(\d{4}-\d\d-\d\d)', block)
+        stamp = re.search(r'datetime="([^"]+)"', block)
         body = re.search(r'js-message_text"[^>]*>(.*?)</div>', block, re.S)
         if post and stamp and body:
-            yield date.fromisoformat(stamp[1]), "https://t.me/"+post[0], clean(body[1])
+            try:
+                day = local_date(datetime.fromisoformat(stamp[1]))
+            except (ValueError, OverflowError):
+                continue
+            yield day, "https://t.me/"+post[0], clean(body[1])
 
 
 def news(page):
     for row in ET.fromstring(page).findall(".//{*}item"):
-        link = row.findtext("{*}link") or ""
+        link = (row.findtext("{*}link") or "").strip()
         stamp = row.findtext("{*}pubDate")
-        if stamp and link.startswith(("https://", "http://")):
-            yield parsedate_to_datetime(stamp).date(), link, clean(" ".join(row.findtext("{*}"+k) or "" for k in ("title","description")))
+        try:
+            url = urlsplit(link)
+            if not stamp or not url.hostname or url.scheme not in ("https", "http"):
+                continue
+            day = local_date(parsedate_to_datetime(stamp))
+        except (ValueError, TypeError, OverflowError):
+            continue
+        yield day, link, clean(" ".join(row.findtext("{*}"+k) or "" for k in ("title","description")))
 
 
 @lru_cache(maxsize=160)
@@ -79,26 +97,41 @@ def archive(source, term, days):
     for _ in range(3):
         rows, error = read(source, term, period, before)
         if error or not rows:
-            return list(found.values()), error if not found else ""
+            return list(found.values()), "" if found and error == "нет доступных публикаций" else error
         for row in rows:
             found[row[1]] = row
         if source in FEEDS or (date.today()-min(row[0] for row in rows)).days >= days:
             break
-        cursor = rows[0][1].rsplit("/",1)[-1]
-        if cursor == before or not cursor.isdigit():
+        ids = [row[1].rsplit("/",1)[-1] for row in rows]
+        cursor = min((int(id_) for id_ in ids if id_.isdigit()), default=0)
+        if not cursor or (before and cursor >= int(before)):
             break
-        before = cursor
+        before = str(cursor)
     return list(found.values()), ""
 
 
-def exact(text, street, number):
-    text = re.sub(r"(?<=\d)\s*(?:корпус|корп\.?|[kк])\s*(?=\d)", "к", text, flags=re.I)
-    pattern = re.escape(street)+r"(?:\s+улица)?[ ,]*(?:д(?:ом)?\.?\s*)?"+re.escape(number)
-    return re.search(r"(?<!\w)"+pattern+r"(?![\w/]|[\s,]+(?:с|стр\.?|к|корп\.?)\s*\d)",text,re.I)
+BUILDING = r"(?:строение|стр\.?|[сcs]\.?)"
+CORPUS = r"(?:корпус|корп\.?|[кk]\.?)"
+ADDRESS = (r"(?:\s+улиц[аеуы])?[ ,]+(?:д(?:ом)?\.?\s*)?№?\s*"
+           rf"(\d+(?:/\d+)?(?:[а-яa-z])?(?:[ ,]*(?:{BUILDING}|{CORPUS})\s*\d+(?!\d|:\d))?)(?![\w/])")
+
+
+def house_number(value):
+    value = re.sub(rf"(?<=\d)[ ,]*{CORPUS}\s*(?=\d)", "к", value.lower())
+    return re.sub(rf"(?<=\d)[ ,]*{BUILDING}\s*(?=\d)", " с", value)
+
+
+def exact(text, street, number, *, include_base=False):
+    numbers = {house_number(number)}
+    if include_base:
+        numbers.add(re.sub(r" с\d+$", "", house_number(number)))
+    pattern = r"(?<!\w)(" + re.escape(street.replace("ё","е").replace("Ё","Е")) + ")" + ADDRESS
+    text = text.replace("ё","е").replace("Ё","Е")
+    return next((m for m in re.finditer(pattern,text,re.I) if house_number(m[2]) in numbers),None)
 
 
 TOPICS = {
-    "Вода": r"отключени\w* (?:холодной |горячей )?воды|качество воды|отключили воду|без (?:холодной |горячей )?воды|водоснабж|водовод|подач[ауи] (?:холодной |горячей )?воды|отключ\w* (?:холодную |горячую )?вод[уы]|прорыв труб",
+    "Вода": r"отключени\w* (?:холодной |горячей )?воды|качество воды|давлени[ея] воды|отключили воду|без (?:холодной |горячей )?воды|водоснабж|водовод|подач[ауи] (?:холодной |горячей )?воды|отключ\w* (?:холодную |горячую )?вод[уы]|прорыв труб",
     "Отопление": r"отоплени|теплоснабж|теплотрасс|холодные батареи",
     "Электричество": r"без света|электроснабж|отключ\w* (?:свет|электрич)|без электрич",
     "Состояние дома": r"протечк|затопило|теч[её]т крыша|плесен|капремонт|ремонт подъезд|лифт\w* (?:не работа|слома)",
@@ -111,54 +144,70 @@ TOPICS = {
 }
 
 
+def street_name(value):
+    return re.sub(r"\b(?:улица|переулок|проспект|бульвар|шоссе|проезд)\b","",value,flags=re.I).strip() or value
+
+
+@lru_cache(maxsize=16)
 def nearby_matcher(center):
-    from .places import address_index
-    from math import hypot
 
     streets = {}
     for address, lat, lon, _ in address_index():
         if hypot((lat-center[0])*111190, (lon-center[1])*69000) > 3000:
             continue
         street, _, number = address.rpartition(", ")
-        street = re.sub(r"\b(?:улица|переулок|проспект|бульвар|шоссе|проезд)\b","",street).strip().lower()
+        street = street_name(street).lower().replace("ё","е")
         if street and number:
-            streets.setdefault(street,set()).add(number.lower())
-    pattern = re.compile(r"(?<!\w)("+"|".join(map(re.escape,sorted(streets,key=len,reverse=True)))+
-                         r")(?:\s+улица)?[ ,]+(?:д(?:ом)?\.?\s*)?(\d+[\w/]*)(?![\w/]|[\s,]+(?:с|стр\.?|к|корп\.?)\s*\d)",re.I)
+            streets.setdefault(street,set()).add(house_number(number))
+    pattern = re.compile(r"(?<!\w)("+"|".join(map(re.escape,sorted(streets,key=len,reverse=True)))+")"+ADDRESS,re.I)
 
     def match(text):
-        return next((m for m in pattern.finditer(text) if m[2].lower() in streets.get(m[1].lower(),())),None)
+        text = text.replace("ё","е").replace("Ё","Е")
+        return next((m for m in pattern.finditer(text) if house_number(m[2]) in streets.get(m[1].lower(),())),None)
     return match
+
+
+def nearby_address(match):
+    return match[1]+", "+house_number(match[2])
 
 
 def candidates(name, district, days, center=None):
     street, number = name.rsplit(", ",1)
-    street = re.sub(r"\b(?:улица|переулок|проспект|бульвар|шоссе|проезд)\b","",street).strip() or street
-    number = re.sub(r"\s+(?:с|стр\.?)\s*\d+$", "", number, flags=re.I)
-    term = district[:-2] if district else street.split()[-1]
-    nearby = nearby_matcher(center) if center else None
+    street = street_name(street)
+    nearby = nearby_matcher(tuple(center)) if center else None
+    term = district[:-2] if district and not nearby else street.split()[-1]
     sources = CHANNELS | FEEDS
-    jobs = {k:pool.submit(archive,k,(term+"ом районе" if district else term) if k in CHANNELS and not nearby else "",days) for k in sources}
+    query = term+"ом районе" if district and not nearby else term
+    jobs = {k:pool.submit(archive,k,query if k in CHANNELS else "",days) for k in sources}
+    feeds = {k:pool.submit(archive,k,"",days) for k in CHANNELS} if nearby else {}
     items, checks, seen = [], [], set()
     for key, job in jobs.items():
         rows, error = job.result()
+        if key in feeds:
+            more, warning = feeds[key].result()
+            rows = list({r[1]:r for r in rows+more}.values())
+            error = next((e for e in (error,warning) if e and e!="нет доступных публикаций"),"" if rows else error)
         recent = [r for r in rows if 0 <= (date.today()-r[0]).days < days]
-        checks.append({"name": sources[key], "count":len(recent), "error":error,
+        checks.append({"name": sources[key], "count":len(recent), "error":error if not rows else "",
+                       "partial":error if rows else "",
                        "oldest":min((r[0].isoformat() for r in recent),default="")})
         for stamp, url, text in recent:
             match = nearby(text) if nearby else (re.search(r"\b"+re.escape(term)+r"\w*\s+район(?:а|е|у|ом|ах|ы|ов)?\b", text, re.I)
-                     if district else exact(text,street,number))
+                     if district else exact(text,street,number,include_base=True))
             if not match:
                 continue
             excerpt = text[max(0,match.start()-140):match.end()+250]
-            if district and match.start()>160:
+            if district and not nearby and match.start()>160:
                 excerpt = text[:105]+" … "+excerpt
             if re.search(r"\b(?:дтп|сбил[аи]?|погиб\w*|наехал\w*|столкновени\w*)\b",excerpt,re.I):
                 continue
             topic = next((t for t, pattern in TOPICS.items() if re.search(pattern,excerpt,re.I)),None)
-            fingerprint = re.sub(r"\W","",excerpt.lower())[:110]
+            fingerprint = stamp, re.sub(r"\W","",excerpt.lower())
             if topic and fingerprint not in seen:
                 seen.add(fingerprint)
                 items.append(dict(topic=topic,date=stamp.isoformat(),source=sources[key],text=excerpt,url=url))
+                if nearby:
+                    items[-1]["address"] = nearby_address(match)
     items.sort(key=lambda i:i["date"], reverse=True)
-    return {"target":("До 3 км от дома · "+name) if nearby else district+" район" if district else street+", "+number,"items":items,"checks":checks}
+    return {"target":("До 3 км от дома · "+name) if nearby else district+" район" if district else street+", "+number,
+            "items":items, "checks":checks, "center":center}

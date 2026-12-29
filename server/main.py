@@ -126,8 +126,14 @@ def verified_quotes(payload, reviews):
     result = {"pros": [], "cons": []}
     seen = set()
     normalized_reviews = [normalize(review) for review in reviews]
+    if not isinstance(payload, dict):
+        return result
     for key in result:
-        for item in payload.get(key, [])[:3]:
+        if not isinstance(payload.get(key),list):
+            continue
+        for item in payload[key][:3]:
+            if not isinstance(item,dict) or not isinstance(item.get("quote"),str) or "source" not in item:
+                continue
             source, quote = item["source"], normalize(item["quote"])
             if type(source) is int and 1 <= source <= len(reviews) and len(quote) >= 8 and quote in normalized_reviews[source - 1] and source not in seen:
                 result[key].append({"source": source, "quote": quote})
@@ -151,7 +157,7 @@ async def ollama_pros_cons(reviews):
                 "stream": False,
                 "keep_alive": 0,
                 "format": SUMMARY_SCHEMA,
-                "options": {"num_gpu": 0, "num_thread": 4, "num_ctx": 2048, "num_predict": 300, "temperature": 0},
+                "options": {"num_gpu": 0, "num_thread": 4, "num_ctx": 4096, "num_predict": 650, "temperature": 0},
                 "messages": [
                     {"role": "system", "content": "Распредели исходные отзывы в pros (плюсы) и cons (минусы). В каждом пункте укажи source (номер отзыва) и quote (дословное предложение на русском). Скопируй предложения точно, без пересказа. Каждый отзыв используй один раз. Формат JSON."},
                     {"role": "user", "content": text},
@@ -233,10 +239,12 @@ async def housing_digest(index: int, district: str = "", days: int = 180, nearby
     except (sqlite3.Error, OSError):
         data["archive_error"] = True
     rows = data["items"]
-    result = {"archived":data.get("archived",0), "archive_error":data.get("archive_error",False), "target":data["target"], "checks":data["checks"], "groups":[], "matched":len(rows)}
+    result = {"archived": data.get("archived", 0), "archive_error": data.get("archive_error", False),
+              "target": data["target"], "checks": data["checks"], "groups": [], "matched": len(rows)}
     if not rows:
         return result
-    key = ("digest", data["target"], tuple((r["url"],r["text"],r["date"],r["topic"]) for r in rows))
+    key = ("digest", data["target"], tuple((r["url"], r["text"], r["date"], r["topic"],
+                                            r.get("address", "")) for r in rows))
     async with model_lock:
         if key not in summaries:
             decisions = {}
@@ -251,8 +259,8 @@ async def housing_digest(index: int, district: str = "", days: int = 180, nearby
                         decisions[str(start+i)] = labels[str(i)]
                     start += len(batch)
                 remember_summary(key,digest(data,decisions))
-            except (httpx.HTTPError, ValueError, KeyError, TypeError):
-                return {**result,"unavailable":True}
+            except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError, AttributeError):
+                return {**result, "unavailable": True, "unclassified": rows[:8]}
         return {**result,"groups":summaries[key],"model":MODEL}
 
 

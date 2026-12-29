@@ -1,6 +1,7 @@
 import json
 import re
 from collections import defaultdict
+from html import unescape
 
 import httpx
 
@@ -9,19 +10,30 @@ from server.routing import DATA
 
 
 def key(address):
-    return re.sub(r"\b(?:улица|ул\.|д\.|проспект|пр-т)\s*|\s+", "", address.lower().replace("ё","е"))
+    address = unescape(address).casefold().replace("ё","е")
+    address = re.sub(r",\s*пом\.\s*[\d/]+\s*$", "", address)
+    address = re.sub(r"\bпер\.\s*", "переулок ", address)
+    address = re.sub(r"\bпр-т\b", "проспект", address)
+    return re.sub(r"\b(?:улица\b|ул\.|д\.(?=\s*\d))|\s+", "", address)
 
 
 def pharmacies(html):
     homes = defaultdict(set)
     for address, lat, lon, _ in address_index():
         homes[key(address)].add((lat,lon))
-    for block in html.split('class="d-stores__item-wr"'):
-        match = re.search(r'd-stores__s-name link--blue-dark">([^<]+)</span><br>\s*([^<]+)',block)
+    seen = set()
+    for block in html.split('class="d-stores__item-wr"')[1:]:
+        match = re.search(r'd-stores__s-name[^>]*>([^<]+)</span>\s*<br\s*/?>\s*([^<]+)',block)
         badge = re.search(r'rating-badge/(\d+)',block)
-        if match and badge and len(homes[key(match[2])]) == 1:
-            lat,lon = next(iter(homes[key(match[2])]))
-            yield ["pharmacy",match[1]+" · "+match[2],lat,lon,"farmiya",badge[1]]
+        if not match or not badge or badge[1] in seen:
+            continue
+        points = homes.get(key(match[2]),set())
+        if len(points) != 1:
+            continue
+        lat,lon = next(iter(points))
+        seen.add(badge[1])
+        title = unescape(match[1].strip()+" · "+match[2].strip())
+        yield ["pharmacy",title,lat,lon,"farmiya",badge[1]]
 
 
 if __name__ == "__main__":
